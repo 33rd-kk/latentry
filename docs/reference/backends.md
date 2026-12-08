@@ -27,7 +27,7 @@ control, rather than only hiding it.
 | Hires fix | Yes | Yes, but not with a pose | If it says so¹ | Yes | Yes | No: the workflow keeps its own passes | If its model can⁵ |
 | Upscale a picture | Yes | Yes | If it says so¹ | Yes | Yes | No: choose the built-in graph | With Lanczos, Nearest or its ESRGAN model |
 | Samplers and schedulers | Euler, Euler a, DPM++ 2M, DPM++ 2M SDE, UniPC, DDIM; Karras, Exponential | *Default* only: the model's own flow-match Euler | The ones it lists¹ | The web UI's | ComfyUI's | ComfyUI's, unless *Default* keeps the workflow's | sd-server's |
-| LoRAs | Yes | Yes | If it says so¹ | Yes | Yes | With a checkpoint loader³ | Yes |
+| LoRAs | Yes | Yes | If it says so¹ | Yes | Yes | Yes; with a UNET loader, for the model only³ | Yes |
 | Tagging by the backend⁴ | No | No | Unless it says no¹ | With its WD14 tagger extension | No | No | No |
 | **Cancel** | Stops that run | Stops that run | Stops that run | At the web UI's next step; the unfinished picture is saved | Stops that picture, skips the rest | Stops that picture, skips the rest | Stops that picture, skips the rest |
 | Choosing the model | [Setup](../guide/engine.md) | [Setup](../guide/engine.md) | On the server | In the web UI | **Model** on Settings | The workflow's own, or **Model** on Settings³ | In sd-server (its own page, or its start command) |
@@ -39,8 +39,10 @@ control, rather than only hiding it.
 2. Latentry's engine draws the skeleton on this computer, so the reference
    picture never reaches ComfyUI. See [Pose](#pose) and
    [Pose in a workflow](#pose-in-a-workflow).
-3. A workflow that loads its model with a UNET loader (Flux, Anima and the
-   like) always keeps its own model, and refuses LoRA calls.
+3. A workflow that loads its model with a UNET loader (Flux, Qwen-Image,
+   Z-Image, Anima and the like) always keeps its own model. Its LoRAs are
+   applied to that model only, not to the text encoder it loads apart; see
+   [Your own workflows](#your-own-workflows).
 4. Latentry's own WD14 tagger works whatever the backend; see
    [Tags](../guide/gallery.md#tags).
 5. sd-server says what the model it has loaded can do; Latentry offers
@@ -242,8 +244,14 @@ Latentry fills a workflow in on this computer before it is queued:
   `latentry:steps`, `latentry:cfg`, `latentry:sampler`, `latentry:output`.
   What is not found is left as in the file, and the page says which.
 - **LoRAs**: each `<lora:name:weight>` adds a LoRA loader after the
-  checkpoint loader. A workflow without one (a UNET loader, say) refuses
-  LoRA calls.
+  checkpoint loader. A workflow that loads its model with a UNET loader
+  instead (ComfyUI's own `UNETLoader`, or ComfyUI-GGUF's `UnetLoaderGGUF`)
+  gets a `LoraLoaderModelOnly` after it: the LoRA changes the model, not
+  the text encoder, so the text-encoder part of a LoRA trained with one is
+  left out. A workflow with two UNET loaders, or with another loader node
+  (a custom one), refuses LoRA calls. A LoRA made for another model is
+  applied all the same; ComfyUI only warns in its own log about the keys
+  it could not use.
 - **Output**: `SaveImage` becomes `PreviewImage`, so nothing lands in
   ComfyUI's output folder; the picture is read from the `latentry:output`
   node, else the first.
