@@ -22,6 +22,11 @@
   Latentry now asks ComfyUI about every node before each run and sends
   nothing when ComfyUI does not answer. See
   [Your own workflows](https://33rd-kk.github.io/latentry/reference/backends/#your-own-workflows).
+- **The engine's Python packages** are pinned as of 2026-12-01: filelock
+  4.3.2 (fixing seven low-severity issues reported against 4.2.6, which
+  need another account on the same computer), with newer transformers,
+  accelerate, peft, onnxruntime, OpenCV and fastapi. torch and diffusers
+  are unchanged. Run **Repair / update** on Setup to get them.
 
 ## 0.18.0 (2026-11-27)
 
