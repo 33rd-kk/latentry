@@ -727,6 +727,22 @@ async function main() {
     const builtInEnd = builtIn.ok ? (await collect(builtIn.value)).at(-1) : null
     check(builtInEnd?.type === 'error' && builtInEnd.message.includes('not sent'), 'nor is the built-in graph, when ComfyUI does not say what its nodes are')
     check(!silent.calls.some((call) => call.startsWith('POST /prompt')), 'nothing was queued')
+
+    // A LoRA call in a UNET-loader workflow: a model-only LoRA loader after it.
+    const loraComfy = await scriptedComfy({ socket: true })
+    const loraRun = await new ComfyUIAdapter({ ...FLOWS, id: 'flows-lora' }, loraComfy.transport, () => engine).start({
+      ...REQUEST,
+      image_count: 1,
+      prompt: '1girl, <lora:ink:0.6>',
+      workflow: 'plain',
+    })
+    check(loraRun.ok, 'a UNET-loader workflow with a LoRA call starts')
+    if (loraRun.ok) await collect(loraRun.value)
+    eq(
+      [loraComfy.graphs[0]?.['latentry-lora-1'], loraComfy.graphs[0]?.['5']?.inputs.model, loraComfy.graphs[0]?.['2']?.inputs.text],
+      [{ class_type: 'LoraLoaderModelOnly', inputs: { model: ['1', 0], lora_name: 'styles/Ink.safetensors', strength_model: 0.6 } }, ['latentry-lora-1', 0], '1girl'],
+      'the queued graph loads the LoRA ComfyUI lists, for the model only, and the prompt goes without its call'
+    )
   } finally {
     rmSync(flowDir, { recursive: true, force: true })
   }
