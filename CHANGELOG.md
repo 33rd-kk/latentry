@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+**Generate**
+
+- **LoRAs in ComfyUI workflows that load a UNET model**: `<lora:name:weight>`
+  now works in your own workflows for Flux, Qwen-Image, Z-Image, Anima and
+  other models loaded with a UNET loader (ComfyUI's own or the GGUF one).
+  They were refused before. The LoRA is applied to the model only, not to
+  the text encoder. See
+  [Backends](https://33rd-kk.github.io/latentry/reference/backends/#your-own-workflows).
+
 **Security**
 
 - **ComfyUI's partner nodes are never run**: a workflow of yours with one

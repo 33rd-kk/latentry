@@ -265,8 +265,9 @@ async function main() {
     '2': { class_type: 'Power Lora Loader (rgthree)', inputs: { lora_1: { on: true, lora: 'light.safetensors' }, lora_2: { on: false, lora: 'off.safetensors' } } },
     '3': { class_type: 'KSampler', inputs: { positive: ['4', 0], seed: 1 } },
     '4': { class_type: 'CLIPTextEncode', inputs: { text: 'a hero <lora:prompted:1>' } },
+    '5': { class_type: 'LoraLoaderModelOnly', inputs: { lora_name: 'flux/soft.safetensors', strength_model: 0.4 } },
   }
-  eq(parseComfyPrompt(JSON.stringify(graph))?.loras, ['prompted', 'hero', 'light'], 'ComfyUI: loader nodes and prompt calls; a slot switched off is not')
+  eq(parseComfyPrompt(JSON.stringify(graph))?.loras, ['prompted', 'hero', 'light', 'soft'], 'ComfyUI: loader nodes (model-only too) and prompt calls; a slot switched off is not')
   eq(
     loraCallsInPrompt('<lora:one:0.5>, <lyco:two>, <lora:three:x>, <lora:four:0.8:0.2>, <lora: :1>'),
     [{ name: 'one', weight: 0.5 }, { name: 'two', weight: 1 }, { name: 'three', weight: 1 }, { name: 'four', weight: 0.8 }],

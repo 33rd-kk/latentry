@@ -149,13 +149,31 @@ export async function readWorkflow(dir: string, name: string): Promise<{ graph: 
   }
 }
 
+/** The loaders whose output 0 is the diffusion model alone: ComfyUI's own, and ComfyUI-GGUF's. */
+const UNET_LOADERS = new Set(['UNETLoader', 'UnetLoaderGGUF', 'UnetLoaderGGUFAdvanced'])
+
+/**
+ * Where a workflow's LoRAs go: after its checkpoint loader (model and clip),
+ * else after its one UNET loader (model only). With two UNET loaders, which
+ * one a LoRA is for cannot be told, so it is refused.
+ */
+function loraAnchor(graph: ComfyGraph, roles: ComfyRoles): { loader: string; modelOnly: boolean } | { error: string } {
+  if (roles.checkpointLoader) return { loader: roles.checkpointLoader, modelOnly: false }
+  const unets = Object.keys(graph).filter((id) => UNET_LOADERS.has(graph[id].class_type))
+  if (unets.length === 1) return { loader: unets[0], modelOnly: true }
+  if (unets.length > 1) return { error: 'LoRAs cannot go into a workflow with more than one UNET loader' }
+  return { error: 'LoRAs need a checkpoint or UNET loader in the workflow' }
+}
+
 /**
  * A copy of the workflow with the form's values put in, ready to queue:
  * - the prompt (without its LoRA calls) and negative, the seed, size (batch
  *   of one), steps and cfg where they were found; sampler and scheduler when
  *   not "Default"; `checkpoint`, if given, into the checkpoint loader
  * - one LoraLoader per call, after the checkpoint loader, with everything
- *   that used the loader's model and clip moved onto the last LoRA
+ *   that used the loader's model and clip moved onto the last LoRA; with no
+ *   checkpoint loader, one LoraLoaderModelOnly per call after the UNET
+ *   loader, for the model only (its text encoder is loaded apart)
  * - SaveImage swapped for PreviewImage, so nothing lands in ComfyUI's output
  *   folder; the picture is read from the first output
  * - with a pose run, the uploaded skeleton's name into the `latentry:pose`
@@ -208,26 +226,26 @@ export function fillWorkflow(
   if (options.checkpoint && roles.model?.input === 'ckpt_name') set(roles.model, options.checkpoint)
 
   if (options.loras.length) {
-    const loader = roles.checkpointLoader
-    if (!loader) return { error: `LoRAs need a checkpoint loader in the workflow: ${options.loras.map(({ use }) => use.name).join(', ')}` }
+    const anchor = loraAnchor(filled, roles)
+    if ('error' in anchor) return { error: `${anchor.error}: ${options.loras.map(({ use }) => use.name).join(', ')}` }
+    const { loader, modelOnly } = anchor
     let model: [string, number] = [loader, 0]
     let clip: [string, number] = [loader, 1]
     const added = new Set<string>()
     options.loras.forEach(({ file, use }, index) => {
       const id = `latentry-lora-${index + 1}`
-      filled[id] = {
-        class_type: 'LoraLoader',
-        inputs: { model, clip, lora_name: file, strength_model: use.weight, strength_clip: use.weight },
-      }
+      filled[id] = modelOnly
+        ? { class_type: 'LoraLoaderModelOnly', inputs: { model, lora_name: file, strength_model: use.weight } }
+        : { class_type: 'LoraLoader', inputs: { model, clip, lora_name: file, strength_model: use.weight, strength_clip: use.weight } }
       added.add(id)
       model = [id, 0]
-      clip = [id, 1]
+      if (!modelOnly) clip = [id, 1]
     })
-    // Everything that read the loader's MODEL or CLIP reads the last LoRA's.
+    // Everything that read the loader's MODEL (and a checkpoint's CLIP) reads the last LoRA's.
     for (const [id, node] of Object.entries(filled)) {
       if (added.has(id)) continue
       for (const [key, value] of Object.entries(node.inputs ?? {})) {
-        if (Array.isArray(value) && String(value[0]) === loader && (value[1] === 0 || value[1] === 1)) {
+        if (Array.isArray(value) && String(value[0]) === loader && (value[1] === 0 || (!modelOnly && value[1] === 1))) {
           node.inputs[key] = value[1] === 0 ? model : clip
         }
       }
