@@ -54,6 +54,11 @@ missing.
   need another account on the same computer), with newer transformers,
   accelerate, peft, onnxruntime, OpenCV and fastapi. torch and diffusers
   are unchanged. Run **Repair / update** on Setup to get them.
+- **cross-spawn 7.1.2** instead of 7.0.6, fixing three advisories about
+  commands and arguments on Windows, and minimatch 11.0.12 instead of
+  11.0.9 and 11.0.10. Both come only with development tools (eslint, the
+  test coverage tool, shadcn); Latentry itself does not use them, and the
+  Docker image does not contain them.
 
 **Maintenance**
 
