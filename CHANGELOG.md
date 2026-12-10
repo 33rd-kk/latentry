@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.19.0 (2026-12-10)
+
+**Upgrading from 0.18.x**: after updating, open **Setup** and press
+**Repair / update** once: the engine is still 0.11.3, but its Python
+packages are pinned anew (filelock 4.3.2 among them). With Docker, `git
+pull` then `docker compose up -d` (with `-f compose.yaml -f
+compose.gpu.yaml` for a GPU) downloads this release's image. A reference
+picture on ComfyUI and controls on A1111 / Forge need models chosen for the
+backend in Settings first; until then the Generate page says what is
+missing.
+
 **Generate**
 
 - **LoRAs in ComfyUI workflows that load a UNET model**: `<lora:name:weight>`
@@ -10,6 +21,22 @@
   They were refused before. The LoRA is applied to the model only, not to
   the text encoder. See
   [Backends](https://33rd-kk.github.io/latentry/reference/backends/#your-own-workflows).
+- **Reference picture on ComfyUI**: the built-in graph now takes a
+  reference picture (IP-Adapter) with the ComfyUI_IPAdapter_plus nodes.
+  Choose an IP-Adapter and a CLIP vision file for the backend in Settings
+  (or `GEN_IPADAPTER_<ID>` and `GEN_CLIPVISION_<ID>`); without them, the
+  Generate page says what is missing. The reference goes to ComfyUI without
+  its settings and is wiped after a secret run. See
+  [Backends](https://33rd-kk.github.io/latentry/reference/backends/#reference-picture-ip-adapter).
+- **Pose and control pictures on A1111 and Forge**: a web UI with its
+  ControlNet extension (built into Forge) follows a skeleton pose and
+  edges, depth and line art pictures, with the ControlNets chosen for it in
+  Settings (**Test** lists the ones the web UI has). Latentry draws the
+  skeleton with its engine and makes the control picture itself, so only
+  that picture goes to the web UI, with the extension's preprocessor off;
+  the extension's detected maps are neither kept nor saved. While something
+  is missing, the Generate page says what. See
+  [ControlNet on A1111 / Forge](https://33rd-kk.github.io/latentry/reference/backends/#controlnet-on-a1111-forge).
 
 **Security**
 
@@ -28,24 +55,13 @@
   accelerate, peft, onnxruntime, OpenCV and fastapi. torch and diffusers
   are unchanged. Run **Repair / update** on Setup to get them.
 
-**Added**
+**Maintenance**
 
-- **Reference picture on ComfyUI**: the built-in graph now takes a
-  reference picture (IP-Adapter) with the ComfyUI_IPAdapter_plus nodes.
-  Choose an IP-Adapter and a CLIP vision file for the backend in Settings
-  (or `GEN_IPADAPTER_<ID>` and `GEN_CLIPVISION_<ID>`); without them, the
-  Generate page says what is missing. The reference goes to ComfyUI without
-  its settings and is wiped after a secret run. See
-  [Backends](https://33rd-kk.github.io/latentry/reference/backends/#reference-picture-ip-adapter).
-- **Pose and control pictures on A1111 and Forge**: a web UI with its
-  ControlNet extension (built into Forge) follows a skeleton pose and
-  edges, depth and line art pictures, with the ControlNets chosen for it in
-  Settings (**Test** lists the ones the web UI has). Latentry draws the
-  skeleton with its engine and makes the control picture itself, so only
-  that picture goes to the web UI, with the extension's preprocessor off;
-  the extension's detected maps are neither kept nor saved. While something
-  is missing, the Generate page says what. See
-  [ControlNet on A1111 / Forge](https://33rd-kk.github.io/latentry/reference/backends/#controlnet-on-a1111-forge).
+- **Next.js 16.5.1**, a minor release of the framework Latentry is built
+  on, with undici 8.14.1, lucide-react 1.88.0 and radix-ui 1.8.3. The
+  Docker image keeps Node.js 22.23.5 on a rebuilt Debian base. For
+  development and the documentation site, Playwright 1.65.2, setup-node
+  7.2.0, CodeQL action 4.39.5 and pymdown-extensions 13.1.2.
 
 ## 0.18.0 (2026-11-27)
 
