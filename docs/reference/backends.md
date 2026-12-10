@@ -23,11 +23,11 @@ control, rather than only hiding it.
 | Inpaint, **Extend** and **Faces** | Yes | Yes (engine 0.9.0 and later) | Unless it says no¹ | Yes | Yes | No | If its model can⁵ |
 | Skeleton pose | Yes | 28-layer v1.0 models only | If it says so¹ | With its ControlNet extension, a Pose ControlNet and the engine running² | With a Pose ControlNet and the engine running² | With a `latentry:pose` node and the engine running² | No |
 | Control picture (edges, depth, line art) | Yes, with a pose too | No | If it lists the kinds¹ | With its ControlNet extension and a ControlNet set for that kind | With a ControlNet set for that kind | No | No |
-| Reference picture (IP-Adapter) | Yes | No | If it says so¹ | No | Not yet | No | No |
+| Reference picture (IP-Adapter) | Yes | No | If it says so¹ | No | With IPAdapter_plus and its two files set | No | No |
 | Hires fix | Yes | Yes, but not with a pose | If it says so¹ | Yes | Yes | No: the workflow keeps its own passes | If its model can⁵ |
 | Upscale a picture | Yes | Yes | If it says so¹ | Yes | Yes | No: choose the built-in graph | With Lanczos, Nearest or its ESRGAN model |
 | Samplers and schedulers | Euler, Euler a, DPM++ 2M, DPM++ 2M SDE, UniPC, DDIM; Karras, Exponential | *Default* only: the model's own flow-match Euler | The ones it lists¹ | The web UI's | ComfyUI's | ComfyUI's, unless *Default* keeps the workflow's | sd-server's |
-| LoRAs | Yes | Yes | If it says so¹ | Yes | Yes | With a checkpoint loader³ | Yes |
+| LoRAs | Yes | Yes | If it says so¹ | Yes | Yes | Yes; with a UNET loader, for the model only³ | Yes |
 | Tagging by the backend⁴ | No | No | Unless it says no¹ | With its WD14 tagger extension | No | No | No |
 | **Cancel** | Stops that run | Stops that run | Stops that run | At the web UI's next step; the unfinished picture is saved | Stops that picture, skips the rest | Stops that picture, skips the rest | Stops that picture, skips the rest |
 | Choosing the model | [Setup](../guide/engine.md) | [Setup](../guide/engine.md) | On the server | In the web UI | **Model** on Settings | The workflow's own, or **Model** on Settings³ | In sd-server (its own page, or its start command) |
@@ -40,8 +40,10 @@ control, rather than only hiding it.
    picture never reaches the web UI or ComfyUI. See
    [ControlNet on A1111 / Forge](#controlnet-on-a1111-forge), [Pose](#pose)
    and [Pose in a workflow](#pose-in-a-workflow).
-3. A workflow that loads its model with a UNET loader (Flux, Anima and the
-   like) always keeps its own model, and refuses LoRA calls.
+3. A workflow that loads its model with a UNET loader (Flux, Qwen-Image,
+   Z-Image, Anima and the like) always keeps its own model. Its LoRAs are
+   applied to that model only, not to the text encoder it loads apart; see
+   [Your own workflows](#your-own-workflows).
 4. Latentry's own WD14 tagger works whatever the backend; see
    [Tags](../guide/gallery.md#tags).
 5. sd-server says what the model it has loaded can do; Latentry offers
@@ -223,6 +225,30 @@ wiped after a secret run), never the reference.
   strength. Hires fix's second pass follows it too.
 - A workflow of your own does not take a control picture.
 
+### Reference picture (IP-Adapter)
+
+The built-in graph follows a [reference picture](../guide/controls.md#reference-picture-ip-adapter)
+with the [ComfyUI_IPAdapter_plus](https://github.com/cubiq/ComfyUI_IPAdapter_plus)
+nodes (`IPAdapterModelLoader` and `IPAdapterAdvanced`) and ComfyUI's own
+`CLIPVisionLoader`. Install the nodes, put the files in ComfyUI's
+`ipadapter` and `clip_vision` folders, and choose both under
+**Reference picture (IP-Adapter)** in Settings (or `GEN_IPADAPTER_<ID>` and
+`GEN_CLIPVISION_<ID>`); **Test** lists the ones ComfyUI has. Without both,
+the Generate page does not offer a reference and says what is missing.
+
+- The two files must fit each other and the checkpoint. For SDXL:
+  `ip-adapter-plus_sdxl_vit-h.safetensors` with the ViT-H image encoder
+  (`CLIP-ViT-H-14-laion2B-s32B-b79K`), as Latentry's engine uses. FaceID
+  models are not used.
+- The reference goes to ComfyUI, unlike a control picture's source: as a
+  plain PNG without its settings, at most 1024 pixels a side, named
+  `<id>-reference.png`, overwritten by the next run and wiped after a secret
+  run.
+- It is applied to the model after the LoRAs, at **Reference strength**
+  (weight type linear, the whole run), so hires fix's second pass follows it
+  too. It goes with a pose and a control picture.
+- A workflow of your own does not take a reference.
+
 ### SwarmUI
 
 SwarmUI draws with a ComfyUI it starts itself, and Latentry can use that
@@ -278,8 +304,14 @@ Latentry fills a workflow in on this computer before it is queued:
   `latentry:steps`, `latentry:cfg`, `latentry:sampler`, `latentry:output`.
   What is not found is left as in the file, and the page says which.
 - **LoRAs**: each `<lora:name:weight>` adds a LoRA loader after the
-  checkpoint loader. A workflow without one (a UNET loader, say) refuses
-  LoRA calls.
+  checkpoint loader. A workflow that loads its model with a UNET loader
+  instead (ComfyUI's own `UNETLoader`, or ComfyUI-GGUF's `UnetLoaderGGUF`)
+  gets a `LoraLoaderModelOnly` after it: the LoRA changes the model, not
+  the text encoder, so the text-encoder part of a LoRA trained with one is
+  left out. A workflow with two UNET loaders, or with another loader node
+  (a custom one), refuses LoRA calls. A LoRA made for another model is
+  applied all the same; ComfyUI only warns in its own log about the keys
+  it could not use.
 - **Output**: `SaveImage` becomes `PreviewImage`, so nothing lands in
   ComfyUI's output folder; the picture is read from the `latentry:output`
   node, else the first.

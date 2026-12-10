@@ -88,8 +88,53 @@ async function main() {
   const unet: ComfyGraph = { ...TXT2IMG, '4': { class_type: 'UNETLoader', inputs: { unet_name: 'flux.safetensors' } } }
   const unetFilled = fillWorkflow(unet, REQUEST, { seed: 1, prompt: 'x', sizeMultiple: 8, checkpoint: 'other.safetensors', loras: [] })
   eq('error' in unetFilled ? null : unetFilled.graph['4'].inputs.unet_name, 'flux.safetensors', 'a UNET loader keeps its own file: the backend\'s checkpoint is not put there')
-  const noLoader = fillWorkflow(unet, REQUEST, { seed: 1, prompt: 'x', sizeMultiple: 8, loras })
-  check('error' in noLoader && noLoader.error.includes('ink'), 'a LoRA without a checkpoint loader to hang it on is refused, by name')
+  // A UNET loader (Flux, Anima, Z-Image…): model-only LoRAs, its text encoder loaded apart.
+  const flux: ComfyGraph = {
+    '4': { class_type: 'UNETLoader', inputs: { unet_name: 'flux.safetensors', weight_dtype: 'default' } },
+    '11': { class_type: 'DualCLIPLoader', inputs: { clip_name1: 'a.safetensors', clip_name2: 'b.safetensors', type: 'flux' } },
+    '12': { class_type: 'VAELoader', inputs: { vae_name: 'ae.safetensors' } },
+    '13': { class_type: 'ModelSamplingFlux', inputs: { model: ['4', 0], max_shift: 1.15, base_shift: 0.5, width: 1024, height: 1024 } },
+    '6': { class_type: 'CLIPTextEncode', inputs: { text: 'old prompt', clip: ['11', 0] } },
+    '7': { class_type: 'CLIPTextEncode', inputs: { text: 'old negative', clip: ['11', 0] } },
+    '5': { class_type: 'EmptySD3LatentImage', inputs: { width: 1024, height: 1024, batch_size: 1 } },
+    '3': {
+      class_type: 'KSampler',
+      inputs: { seed: 1, steps: 20, cfg: 1, sampler_name: 'euler', scheduler: 'simple', denoise: 1, model: ['13', 0], positive: ['6', 0], negative: ['7', 0], latent_image: ['5', 0] },
+    },
+    '8': { class_type: 'VAEDecode', inputs: { samples: ['3', 0], vae: ['12', 0] } },
+    '9': { class_type: 'SaveImage', inputs: { filename_prefix: 'ComfyUI', images: ['8', 0] } },
+  }
+  const two = [...loras, { file: 'faces/soft.safetensors', use: { name: 'soft', weight: 0.4 } }]
+  const fluxFilled = fillWorkflow(flux, REQUEST, { seed: 1, prompt: 'x', sizeMultiple: 16, loras: two })
+  if ('error' in fluxFilled) throw new Error(fluxFilled.error)
+  const f = fluxFilled.graph
+  eq(
+    [f['latentry-lora-1']?.class_type, f['latentry-lora-1']?.inputs, f['latentry-lora-2']?.inputs],
+    [
+      'LoraLoaderModelOnly',
+      { model: ['4', 0], lora_name: 'styles/ink.safetensors', strength_model: 0.7 },
+      { model: ['latentry-lora-1', 0], lora_name: 'faces/soft.safetensors', strength_model: 0.4 },
+    ],
+    'a UNET loader takes model-only LoRA loaders, one after another, in the order called'
+  )
+  eq(
+    [f['13'].inputs.model, f['3'].inputs.model, f['6'].inputs.clip, f['8'].inputs.vae],
+    [['latentry-lora-2', 0], ['13', 0], ['11', 0], ['12', 0]],
+    'what read the UNET loader reads the last LoRA; the text encoder, the VAE and nodes further on are left'
+  )
+  eq(flux['13'].inputs.model, ['4', 0], 'the workflow itself is left as it was')
+  const gguf: ComfyGraph = { ...flux, '4': { class_type: 'UnetLoaderGGUF', inputs: { unet_name: 'flux-Q8_0.gguf' } } }
+  const ggufFilled = fillWorkflow(gguf, REQUEST, { seed: 1, prompt: 'x', sizeMultiple: 16, loras })
+  eq('error' in ggufFilled ? ggufFilled.error : ggufFilled.graph['latentry-lora-1']?.inputs.model, ['4', 0], 'a GGUF UNET loader takes them too')
+  const both: ComfyGraph = { ...TXT2IMG, '20': { class_type: 'UNETLoader', inputs: { unet_name: 'other.safetensors' } } }
+  const bothFilled = fillWorkflow(both, REQUEST, { seed: 1, prompt: 'x', sizeMultiple: 8, loras })
+  eq('error' in bothFilled ? bothFilled.error : bothFilled.graph['latentry-lora-1']?.class_type, 'LoraLoader', 'with a checkpoint loader too, the LoRA goes after the checkpoint')
+  const twoUnets: ComfyGraph = { ...flux, '20': { class_type: 'UNETLoader', inputs: { unet_name: 'low-noise.safetensors' } } }
+  const twoFilled = fillWorkflow(twoUnets, REQUEST, { seed: 1, prompt: 'x', sizeMultiple: 16, loras })
+  check('error' in twoFilled && /more than one UNET loader/.test(twoFilled.error) && twoFilled.error.includes('ink'), 'two UNET loaders: which one a LoRA is for cannot be told, so it is refused, by name')
+  const noLoaderGraph: ComfyGraph = Object.fromEntries(Object.entries(flux).filter(([id]) => id !== '4'))
+  const noLoader = fillWorkflow(noLoaderGraph, REQUEST, { seed: 1, prompt: 'x', sizeMultiple: 16, loras })
+  check('error' in noLoader && /checkpoint or UNET loader/.test(noLoader.error) && noLoader.error.includes('ink'), 'a LoRA with no loader to hang it on is refused, by name')
   const sdxl: ComfyGraph = { ...TXT2IMG, '6': { class_type: 'CLIPTextEncodeSDXL', inputs: { text_g: 'g', text_l: 'l', clip: ['4', 1], width: 1024, height: 1024 } } }
   const sdxlFilled = fillWorkflow(sdxl, REQUEST, { seed: 1, prompt: 'both', sizeMultiple: 8, loras: [] })
   check(!('error' in sdxlFilled) && sdxlFilled.graph['6'].inputs.text_g === 'both' && sdxlFilled.graph['6'].inputs.text_l === 'both', "the SDXL encoder gets the prompt in both its texts")

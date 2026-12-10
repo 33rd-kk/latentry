@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+**Generate**
+
+- **LoRAs in ComfyUI workflows that load a UNET model**: `<lora:name:weight>`
+  now works in your own workflows for Flux, Qwen-Image, Z-Image, Anima and
+  other models loaded with a UNET loader (ComfyUI's own or the GGUF one).
+  They were refused before. The LoRA is applied to the model only, not to
+  the text encoder. See
+  [Backends](https://33rd-kk.github.io/latentry/reference/backends/#your-own-workflows).
+
 **Security**
 
 - **ComfyUI's partner nodes are never run**: a workflow of yours with one
@@ -16,6 +25,13 @@
 
 **Added**
 
+- **Reference picture on ComfyUI**: the built-in graph now takes a
+  reference picture (IP-Adapter) with the ComfyUI_IPAdapter_plus nodes.
+  Choose an IP-Adapter and a CLIP vision file for the backend in Settings
+  (or `GEN_IPADAPTER_<ID>` and `GEN_CLIPVISION_<ID>`); without them, the
+  Generate page says what is missing. The reference goes to ComfyUI without
+  its settings and is wiped after a secret run. See
+  [Backends](https://33rd-kk.github.io/latentry/reference/backends/#reference-picture-ip-adapter).
 - **Pose and control pictures on A1111 and Forge**: a web UI with its
   ControlNet extension (built into Forge) follows a skeleton pose and
   edges, depth and line art pictures, with the ControlNets chosen for it in
