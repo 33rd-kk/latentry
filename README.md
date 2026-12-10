@@ -34,9 +34,9 @@ made, then sends those settings back to the form to make it again.
 - **Poses from group pictures, turned in 3D.** Drop in any picture, pick
   which of the people in it to follow (one, several or everyone), turn the
   pose in 3D, drag a joint and frame it, then generate along that skeleton.
-  Works on the built-in engine (SDXL family and Anima), on ComfyUI with a
-  ControlNet, and on servers that offer pose control; detection and turning
-  come from
+  Works on the built-in engine (SDXL family and Anima), on ComfyUI and on
+  A1111 / Forge with a ControlNet, and on servers that offer pose control;
+  detection and turning come from
   [poseorbit](https://github.com/33rd-kk/poseorbit).
 - **A gallery that knows how every picture was made.** Every finished image
   is saved with its settings embedded (readable by A1111's PNG Info too).
