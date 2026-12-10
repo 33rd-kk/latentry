@@ -74,9 +74,19 @@ export function problemOf(answer: { status: number; body: unknown } | null): Bac
   return { reason: status === 401 || status === 403 ? 'auth' : 'http', status, ...(detail ? { detail } : {}) }
 }
 
-/** An A1111 web UI: pose is not something Latentry can drive there. */
-export function a1111Hints(alive: boolean): Hints {
-  return alive ? { pose: { reason: 'kind' }, control: { reason: 'kind' }, ip_adapter: { reason: 'kind' } } : {}
+/**
+ * An A1111 web UI: pose and control pictures go through its ControlNet
+ * extension (built into Forge), with a ControlNet chosen for the backend;
+ * pose also needs Latentry's engine to draw the skeleton. The first thing
+ * missing is named. A reference picture is not something Latentry drives there.
+ */
+export function a1111Hints(alive: boolean, controls: { extension: boolean; engine: boolean; pose: boolean; kinds: number }): Hints {
+  if (!alive) return {}
+  const hints: Hints = { ip_adapter: { reason: 'kind' } }
+  const pose = !controls.extension ? 'webuiControlnet' : !controls.engine ? 'engine' : !controls.pose ? 'webuiPose' : null
+  if (pose) hints.pose = { reason: 'setup', need: pose }
+  if (!controls.extension || controls.kinds === 0) hints.control = { reason: 'setup', need: controls.extension ? 'webuiControls' : 'webuiControlnet' }
+  return hints
 }
 
 /**

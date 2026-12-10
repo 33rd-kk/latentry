@@ -336,8 +336,6 @@
         "a1111": {
           "img2img": "Latentry cannot send a source image to this kind of backend.",
           "inpaint": "Latentry cannot send an inpaint mask to this kind of backend.",
-          "pose": "Latentry cannot drive pose control on an A1111 web UI. Use a diffusers-compatible server or Latentry's engine for pose.",
-          "control": "Latentry does not send control pictures to an A1111 web UI yet.",
           "ip_adapter": "Latentry does not send a reference picture to an A1111 web UI yet."
         },
         "sdcpp": {
@@ -353,7 +351,10 @@
         "marker": "This workflow has no LoadImage marked latentry:pose. Add one to its title in ComfyUI, feed it to the workflow's pose nodes, and export it again with Export (API).",
         "controls": "Choose a ControlNet for edges, depth or line art for this backend in Settings (one union ControlNet, such as xinsir's union for SDXL, can serve all three).",
         "ipAdapterNodes": "This ComfyUI does not list IPAdapterModelLoader, IPAdapterAdvanced and CLIPVisionLoader. Install the ComfyUI_IPAdapter_plus nodes and restart ComfyUI.",
-        "ipAdapter": "Choose an IP-Adapter and a CLIP vision file for this backend in Settings (from ComfyUI's ipadapter and clip_vision folders; for SDXL, ip-adapter-plus_sdxl_vit-h with the ViT-H image encoder)."
+        "ipAdapter": "Choose an IP-Adapter and a CLIP vision file for this backend in Settings (from ComfyUI's ipadapter and clip_vision folders; for SDXL, ip-adapter-plus_sdxl_vit-h with the ViT-H image encoder).",
+        "webuiControlnet": "This web UI does not list the ControlNet extension. Forge and its forks have it built in; on A1111, install sd-webui-controlnet and restart the web UI.",
+        "webuiPose": "Choose a Pose ControlNet for this backend in Settings (an OpenPose ControlNet from the web UI's ControlNet models folder that fits the checkpoint: NoobAI-XL OpenPose for Illustrious and NoobAI models, xinsir's for other SDXL models).",
+        "webuiControls": "Choose a ControlNet for edges, depth or line art for this backend in Settings, from the web UI's ControlNet models folder."
       },
       "notReported": {
         "img2img": "The server's /api/health has \"img2img\": false or no answer for it. Drop that field (or set it to true) and accept \"init_image_base64\" and \"strength\" on /api/generate.",
@@ -748,10 +749,13 @@
     "backendModelHint": "The checkpoint ComfyUI draws with. Test lists the ones it has.",
     "backendControlnet": "Pose ControlNet",
     "backendControlnetNone": "None (no pose on the built-in graph)",
+    "backendControlnetNoneA1111": "None (no pose)",
     "backendControlnetHint": "The ControlNet the built-in graph follows a skeleton with: an OpenPose ControlNet that fits the checkpoint (NoobAI-XL OpenPose for Illustrious and NoobAI models, xinsir's for other SDXL models). Test lists the ones ComfyUI has. The skeleton is drawn by Latentry's engine, so only the skeleton goes to ComfyUI, never the picture it came from.",
+    "backendControlnetHintA1111": "The ControlNet the web UI's ControlNet extension follows a skeleton with: an OpenPose ControlNet that fits the checkpoint (NoobAI-XL OpenPose for Illustrious and NoobAI models, xinsir's for other SDXL models). Test lists the ones the web UI has. The skeleton is drawn by Latentry's engine, so only the skeleton goes to the web UI, never the picture it came from.",
     "backendControlnets": "ControlNets for control pictures",
     "backendControlnetsNone": "None",
     "backendControlnetsHint": "For each kind of control picture (edges, depth, line art), the ControlNet that follows it on the built-in graph; a kind without one is not offered. One union ControlNet (xinsir's union for SDXL) can serve all three: give it for each. Test lists the ones ComfyUI has. Latentry makes the control picture, so only it goes to ComfyUI, never the reference.",
+    "backendControlnetsHintA1111": "For each kind of control picture (edges, depth, line art), the ControlNet the web UI's ControlNet extension follows it with; a kind without one is not offered. Test lists the ones the web UI has. Latentry makes the control picture, so only it goes to the web UI, never the reference.",
     "backendIpAdapter": "Reference picture (IP-Adapter)",
     "backendIpAdapterFile": "IP-Adapter",
     "backendClipVision": "CLIP vision",

@@ -150,12 +150,12 @@ function BackendRow({
           <FieldError errors={errors} at={`backends.${index}.model`} />
         </Field>
       )}
-      {backend.kind === "comfyui" && (
-        <Field label={t("settings.backendControlnet")} hint={t("settings.backendControlnetHint")}>
+      {(backend.kind === "comfyui" || backend.kind === "a1111") && (
+        <Field label={t("settings.backendControlnet")} hint={t(backend.kind === "a1111" ? "settings.backendControlnetHintA1111" : "settings.backendControlnetHint")}>
           <Input
             value={backend.controlnet}
             onChange={(event) => update({ controlnet: event.target.value })}
-            placeholder={t("settings.backendControlnetNone")}
+            placeholder={t(backend.kind === "a1111" ? "settings.backendControlnetNoneA1111" : "settings.backendControlnetNone")}
             list={`controlnets-${backend.key}`}
             autoComplete="off"
           />
@@ -167,8 +167,8 @@ function BackendRow({
           <FieldError errors={errors} at={`backends.${index}.controlnet`} />
         </Field>
       )}
-      {backend.kind === "comfyui" && (
-        <Field label={t("settings.backendControlnets")} hint={t("settings.backendControlnetsHint")}>
+      {(backend.kind === "comfyui" || backend.kind === "a1111") && (
+        <Field label={t("settings.backendControlnets")} hint={t(backend.kind === "a1111" ? "settings.backendControlnetsHintA1111" : "settings.backendControlnetsHint")}>
           <div className="grid gap-2 sm:grid-cols-3">
             {CONTROL_KINDS.map((kind) => (
               <label key={kind} className="space-y-1 text-xs text-muted-foreground">

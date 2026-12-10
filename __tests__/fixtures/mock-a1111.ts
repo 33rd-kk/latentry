@@ -1,7 +1,10 @@
 // A stand-in for the AUTOMATIC1111 / Forge web UI API, for tests that run a
 // whole generation without a GPU: the few /sdapi/v1 calls lib/backends/a1111.ts
 // makes, answered with a small real PNG. It knows nothing about Latentry, so
-// the route tests and the browser tests (e2e/) share it.
+// the route tests and the browser tests (e2e/) share it. Like Forge, it has
+// the ControlNet extension built in, listing MOCK_CONTROLNET; a run with its
+// units gets one detected map per unit after its pictures, as the extension
+// hands back.
 
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -19,6 +22,9 @@ export interface MockA1111 {
   otherClient(busy: boolean): void
   close(): Promise<void>
 }
+
+/** The one ControlNet the mock's ControlNet extension lists. */
+export const MOCK_CONTROLNET = 'mock-union [0123abcd]'
 
 /** Seed reported for a request that asks for a random one (-1). */
 export const MOCK_SEED = 123
@@ -38,6 +44,8 @@ export async function startMockA1111(options: { port?: number; tagger?: boolean 
   // Without this sharp keeps what it read open on Windows, and a test cannot delete its folder.
   sharp.cache(false)
   const png = (await sharp({ create: { width: 64, height: 96, channels: 3, background: '#6b7c93' } }).png().toBuffer()).toString('base64')
+  // A detected map: another size and colour, so a test can tell it from a picture.
+  const map = (await sharp({ create: { width: 32, height: 32, channels: 3, background: '#ffffff' } }).png().toBuffer()).toString('base64')
 
   const received: Record<string, unknown>[] = []
   let held = false
@@ -69,6 +77,10 @@ export async function startMockA1111(options: { port?: number; tagger?: boolean 
           return reply(200, [{ label: 'Karras' }])
         case 'POST /sdapi/v1/interrupt':
           return reply(200, {})
+        case 'GET /sdapi/v1/scripts':
+          return reply(200, { txt2img: ['x/y/z plot', 'controlnet'], img2img: ['loopback', 'controlnet'] })
+        case 'GET /controlnet/model_list':
+          return reply(200, { model_list: ['None', MOCK_CONTROLNET] })
         case 'GET /tagger/v1/interrogators':
           if (!options.tagger) break
           return reply(200, { models: ['mock-tagger', 'wd-mock-tagger'] })
@@ -95,10 +107,11 @@ export async function startMockA1111(options: { port?: number; tagger?: boolean 
           received.push(body)
           const count = typeof body.n_iter === 'number' && body.n_iter > 0 ? body.n_iter : 1
           const seed = typeof body.seed === 'number' && body.seed >= 0 ? body.seed : MOCK_SEED
+          const units = (body.alwayson_scripts as { controlnet?: { args?: unknown[] } } | undefined)?.controlnet?.args ?? []
           const answer = () =>
             reply(200, {
-              images: Array.from({ length: count }, () => png),
-              info: JSON.stringify({ all_seeds: Array.from({ length: count }, (_, index) => seed + index) }),
+              images: [...Array.from({ length: count }, () => png), ...units.map(() => map)],
+              info: JSON.stringify({ all_seeds: Array.from({ length: count }, (_, index) => seed + index), index_of_first_image: 0 }),
             })
           return held ? void waiting.push(answer) : answer()
         }

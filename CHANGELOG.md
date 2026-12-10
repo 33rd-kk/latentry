@@ -37,6 +37,15 @@
   Generate page says what is missing. The reference goes to ComfyUI without
   its settings and is wiped after a secret run. See
   [Backends](https://33rd-kk.github.io/latentry/reference/backends/#reference-picture-ip-adapter).
+- **Pose and control pictures on A1111 and Forge**: a web UI with its
+  ControlNet extension (built into Forge) follows a skeleton pose and
+  edges, depth and line art pictures, with the ControlNets chosen for it in
+  Settings (**Test** lists the ones the web UI has). Latentry draws the
+  skeleton with its engine and makes the control picture itself, so only
+  that picture goes to the web UI, with the extension's preprocessor off;
+  the extension's detected maps are neither kept nor saved. While something
+  is missing, the Generate page says what. See
+  [ControlNet on A1111 / Forge](https://33rd-kk.github.io/latentry/reference/backends/#controlnet-on-a1111-forge).
 
 ## 0.18.0 (2026-11-27)
 

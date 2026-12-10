@@ -220,10 +220,11 @@ async function main() {
   eq(controlnetsFrom(undefined), {}, 'none given is none')
   eq([controlnetsFrom({ blur: 'x' }), controlnetsFrom({ depth: 'a\nb' }), controlnetsFrom({ depth: 3 }), controlnetsFrom(['x'])], [null, null, null, null], 'an unknown kind, a control character, a number or a list is refused')
   const withKinds = validateSettings(
-    { backends: [{ id: 'comfy', kind: 'comfyui', url: 'http://127.0.0.1:8188', profile: 'sdxl', controlnets: { depth: 'sdxl/union.safetensors' } }, { id: 'web', kind: 'a1111', url: 'http://127.0.0.1:7860', profile: 'sdxl', controlnets: { depth: 'x' } }] },
+    { backends: [{ id: 'comfy', kind: 'comfyui', url: 'http://127.0.0.1:8188', profile: 'sdxl', controlnets: { depth: 'sdxl/union.safetensors' } }, { id: 'web', kind: 'a1111', url: 'http://127.0.0.1:7860', profile: 'sdxl', controlnet: 'openpose', controlnets: { depth: 'x' } }, { id: 'sd', kind: 'diffusers', url: 'http://127.0.0.1:8000', profile: 'sdxl', controlnets: { depth: 'y' } }] },
     EMPTY_SETTINGS
   )
-  eq(withKinds.ok ? withKinds.settings.backends?.map((backend) => backend.controlnets ?? null) : withKinds, [{ depth: 'sdxl/union.safetensors' }, null], 'kept for a ComfyUI backend only')
+  eq(withKinds.ok ? withKinds.settings.backends?.map((backend) => backend.controlnets ?? null) : withKinds, [{ depth: 'sdxl/union.safetensors' }, { depth: 'x' }, null], 'kept for ComfyUI and A1111 backends only')
+  eq(withKinds.ok ? withKinds.settings.backends?.map((backend) => backend.controlnet ?? null) : withKinds, [null, 'openpose', null], 'and the Pose ControlNet for A1111 too')
   const badKinds = validateSettings({ backends: [{ id: 'comfy', kind: 'comfyui', url: 'http://127.0.0.1:8188', profile: 'sdxl', controlnets: { blur: 'x' } }] }, EMPTY_SETTINGS)
   eq(badKinds.ok ? null : Object.keys(badKinds.errors), ['backends.0.controlnets'], 'and an unknown kind is an error on that field')
 

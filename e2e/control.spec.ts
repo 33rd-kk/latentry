@@ -3,6 +3,9 @@
 // reference picture is turned into a control picture by Latentry
 // (POST /api/control), shown, and sent with the run; the reference itself is
 // not. Depth needs its model from Setup, which the E2E server has not got.
+// On the mock A1111 web UI ("forge", with a ControlNet set for edges only),
+// the picture goes through its ControlNet extension and its detected map is
+// dropped.
 
 import { expect, test, type Page, type Request } from './test'
 import sharp from 'sharp'
@@ -83,4 +86,30 @@ test('hidden from Show, the control picture is kept but not sent', async ({ page
   // Shown again, the same picture is back.
   await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Control' }).click()
   await expect(page.getByRole('img', { name: 'The Edges control picture the run follows' })).toBeVisible()
+})
+
+test("on an A1111 web UI with a ControlNet set for edges, the run follows it and the extension's detected map is not a result", async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Generate', exact: true })).toBeEnabled()
+  await page.getByRole('main').getByRole('combobox').first().click()
+  await page.getByRole('option').filter({ has: page.getByText('forge', { exact: true }) }).click()
+  // Only the kind with a ControlNet set is offered.
+  await expect(page.getByRole('radio', { name: 'Edges' })).toBeVisible()
+  await expect(page.getByRole('radio', { name: 'Depth' })).toHaveCount(0)
+
+  const chooser = page.waitForEvent('filechooser')
+  const made = page.waitForResponse((response) => isControl(response.request()))
+  await page.getByRole('button', { name: /Drop a reference picture/ }).click()
+  await (await chooser).setFiles({ name: 'reference.png', mimeType: 'image/png', buffer: await reference() })
+  expect((await made).status()).toBe(200)
+  await page.getByRole('main').locator('#prompt').fill('controla1111 a box on a table')
+  const sent = page.waitForRequest((request) => request.method() === 'POST' && new URL(request.url()).pathname === '/api/gen/forge/generate')
+  await page.getByRole('button', { name: 'Generate', exact: true }).click()
+  expect((await sent).postDataJSON()).toMatchObject({ control_kind: 'canny', control_strength: 0.5 })
+
+  // The mock answers the picture (64×96) and then a detected map (32×32): only the picture is shown.
+  const results = page.locator('img[alt^="Generated image, seed"]')
+  await expect(results).toHaveCount(1)
+  await expect.poll(() => results.evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight])).toEqual([64, 96])
+  await expect(page.getByText(/Backend error|not in the web UI's list|ControlNet extension/)).toHaveCount(0)
 })
