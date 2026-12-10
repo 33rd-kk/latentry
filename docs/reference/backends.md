@@ -21,8 +21,8 @@ control, rather than only hiding it.
 | Text to picture | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | From a picture (img2img) | Yes | Yes | Unless it says no¹ | Yes | Yes | No | If its model can⁵ |
 | Inpaint, **Extend** and **Faces** | Yes | Yes (engine 0.9.0 and later) | Unless it says no¹ | Yes | Yes | No | If its model can⁵ |
-| Skeleton pose | Yes | 28-layer v1.0 models only | If it says so¹ | No | With a Pose ControlNet and the engine running² | With a `latentry:pose` node and the engine running² | No |
-| Control picture (edges, depth, line art) | Yes, with a pose too | No | If it lists the kinds¹ | Not yet | With a ControlNet set for that kind | No | No |
+| Skeleton pose | Yes | 28-layer v1.0 models only | If it says so¹ | With its ControlNet extension, a Pose ControlNet and the engine running² | With a Pose ControlNet and the engine running² | With a `latentry:pose` node and the engine running² | No |
+| Control picture (edges, depth, line art) | Yes, with a pose too | No | If it lists the kinds¹ | With its ControlNet extension and a ControlNet set for that kind | With a ControlNet set for that kind | No | No |
 | Reference picture (IP-Adapter) | Yes | No | If it says so¹ | No | Not yet | No | No |
 | Hires fix | Yes | Yes, but not with a pose | If it says so¹ | Yes | Yes | No: the workflow keeps its own passes | If its model can⁵ |
 | Upscale a picture | Yes | Yes | If it says so¹ | Yes | Yes | No: choose the built-in graph | With Lanczos, Nearest or its ESRGAN model |
@@ -37,8 +37,9 @@ control, rather than only hiding it.
    and tagging are on unless it says `false`. Pose, hires fix, upscaling and
    LoRAs need an explicit `true`.
 2. Latentry's engine draws the skeleton on this computer, so the reference
-   picture never reaches ComfyUI. See [Pose](#pose) and
-   [Pose in a workflow](#pose-in-a-workflow).
+   picture never reaches the web UI or ComfyUI. See
+   [ControlNet on A1111 / Forge](#controlnet-on-a1111-forge), [Pose](#pose)
+   and [Pose in a workflow](#pose-in-a-workflow).
 3. A workflow that loads its model with a UNET loader (Flux, Anima and the
    like) always keeps its own model, and refuses LoRA calls.
 4. Latentry's own WD14 tagger works whatever the backend; see
@@ -95,6 +96,41 @@ and then always with `--api-auth` too, with that `user:password` as the
 backend's token: without it, anyone on the network can use the web UI.
 Settings warns about an `a1111` backend at another address without a
 token.
+
+### ControlNet on A1111 / Forge
+
+A web UI follows a [skeleton pose](../guide/pose.md) and
+[control pictures](../guide/controls.md) (edges, depth, line art) through
+its ControlNet extension: Forge and its forks have it built in, and A1111
+needs sd-webui-controlnet. Choose the ControlNets in Settings, from the
+ones the web UI lists (**Test** fills both lists):
+
+- **Pose ControlNet** (or `GEN_CONTROLNET_<ID>`): an OpenPose ControlNet
+  that fits the checkpoint, as for [ComfyUI](#pose) (NoobAI-XL OpenPose for
+  Illustrious and NoobAI models, xinsir's for other SDXL models). Pose also
+  needs **Latentry's engine running** ([Setup](../guide/engine.md)), which
+  finds the people and draws the skeleton on this computer.
+- **ControlNets for control pictures** (or `GEN_CONTROL_CANNY_<ID>`,
+  `GEN_CONTROL_DEPTH_<ID>`, `GEN_CONTROL_LINEART_<ID>`): one for each kind;
+  a kind without one is not offered.
+
+Put the ControlNet files in the web UI's ControlNet models folder
+(`models/ControlNet` in Forge) and restart it or refresh its list. Until
+everything is there, the Generate page says what is missing.
+
+Latentry draws the skeleton and makes the control picture itself, at the
+size the run draws, and sends only that picture, in the request, with the
+extension's preprocessor off (`None`). A skeleton and a control picture go
+together, each at its own strength; they work with a source picture, a
+mask and hires fix (both passes). Latentry asks the extension not to keep
+or send back its detected map, and keeps only the run's own pictures if it
+sends one anyway. The web UI keeps no upload, so nothing is left there for
+[secret mode](../guide/secret-mode.md) to wipe; whether the web UI saves its
+own outputs is its setting. It does write the last run's prompt and
+settings, the ControlNet units included, to `params.txt` in its folder,
+secret or not.
+
+A reference picture (IP-Adapter) is not sent to a web UI.
 
 ## ComfyUI
 

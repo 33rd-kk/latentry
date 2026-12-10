@@ -55,26 +55,28 @@ eq(
   'GEN_MODEL_<ID> sets a comfyui backend\'s checkpoint; other kinds, an unset one and a multi-line one have none'
 )
 const controlnets = parseBackends({
-  GEN_BACKENDS: 'comfy-1|comfyui|http://c:1;web|a1111|http://w:2;odd|comfyui|http://c:4',
+  GEN_BACKENDS: 'comfy-1|comfyui|http://c:1;web|a1111|http://w:2;odd|comfyui|http://c:4;sd|diffusers|http://d:5',
   GEN_CONTROLNET_COMFY_1: ' sdxl\\openpose.safetensors ',
-  GEN_CONTROLNET_WEB: 'ignored.safetensors',
+  GEN_CONTROLNET_WEB: 'noob-openpose [abc123]',
   GEN_CONTROLNET_ODD: 'two\nlines',
+  GEN_CONTROLNET_SD: 'ignored.safetensors',
 })
 eq(
   controlnets.backends.map((backend) => [backend.id, backend.controlnet, backend.model]),
-  [['comfy-1', 'sdxl\\openpose.safetensors', undefined], ['web', undefined, undefined], ['odd', undefined, undefined]],
-  'GEN_CONTROLNET_<ID> sets a comfyui backend\'s pose ControlNet, apart from its checkpoint; the same rules'
+  [['comfy-1', 'sdxl\\openpose.safetensors', undefined], ['web', 'noob-openpose [abc123]', undefined], ['odd', undefined, undefined], ['sd', undefined, undefined]],
+  'GEN_CONTROLNET_<ID> sets a comfyui or a1111 backend\'s pose ControlNet, apart from its checkpoint; the same rules'
 )
 const kinds = parseBackends({
-  GEN_BACKENDS: 'comfy-1|comfyui|http://c:1;web|a1111|http://w:2',
+  GEN_BACKENDS: 'comfy-1|comfyui|http://c:1;web|a1111|http://w:2;sd|diffusers|http://d:5',
   GEN_CONTROL_DEPTH_COMFY_1: ' sdxl\\union.safetensors ',
   GEN_CONTROL_CANNY_COMFY_1: 'two\nlines',
-  GEN_CONTROL_DEPTH_WEB: 'ignored.safetensors',
+  GEN_CONTROL_DEPTH_WEB: 'depth-sdxl',
+  GEN_CONTROL_DEPTH_SD: 'ignored.safetensors',
 })
 eq(
   kinds.backends.map((backend) => [backend.id, backend.controlnets ?? null]),
-  [['comfy-1', { depth: 'sdxl\\union.safetensors' }], ['web', null]],
-  'GEN_CONTROL_<KIND>_<ID> sets a comfyui backend\'s ControlNet for that control picture kind; the same rules'
+  [['comfy-1', { depth: 'sdxl\\union.safetensors' }], ['web', { depth: 'depth-sdxl' }], ['sd', null]],
+  'GEN_CONTROL_<KIND>_<ID> sets a comfyui or a1111 backend\'s ControlNet for that control picture kind; the same rules'
 )
 
 const legacy = parseBackends({ DIFFUSION_SERVER_URL: 'http://localhost:7865', DIFFUSION_API_TOKEN: 't' })

@@ -23,9 +23,9 @@ export interface BackendDraft {
   tokenSource: Source | null
   /** comfyui: the checkpoint, "" for ComfyUI's first. */
   model: string
-  /** comfyui: the pose ControlNet, "" for no pose on the built-in graph. */
+  /** comfyui and a1111: the pose ControlNet, "" for no pose (on ComfyUI, on the built-in graph). */
   controlnet: string
-  /** comfyui: the ControlNet for each control picture kind, "" for that kind not offered. */
+  /** comfyui and a1111: the ControlNet for each control picture kind, "" for that kind not offered. */
   controlnets: Record<ControlKind, string>
   /** comfyui: a folder of workflows, "" for none; and whether paired devices see them. */
   workflowsDir: string
@@ -153,8 +153,8 @@ export function toInput(draft: Draft, dirty: Set<Part>) {
       // Write-only: a typed value sets it, "clear" empties it, nothing keeps it.
       ...(backend.clearToken ? { token: '' } : backend.token ? { token: backend.token } : {}),
       ...(backend.kind === 'comfyui' && backend.model.trim() ? { model: backend.model.trim() } : {}),
-      ...(backend.kind === 'comfyui' && backend.controlnet.trim() ? { controlnet: backend.controlnet.trim() } : {}),
-      ...(backend.kind === 'comfyui' && Object.keys(filledControlnets(backend.controlnets)).length ? { controlnets: filledControlnets(backend.controlnets) } : {}),
+      ...(controlled(backend.kind) && backend.controlnet.trim() ? { controlnet: backend.controlnet.trim() } : {}),
+      ...(controlled(backend.kind) && Object.keys(filledControlnets(backend.controlnets)).length ? { controlnets: filledControlnets(backend.controlnets) } : {}),
       ...(backend.kind === 'comfyui' && backend.workflowsDir.trim() ? { workflowsDir: backend.workflowsDir.trim(), shareWorkflows: backend.shareWorkflows } : {}),
     }))
   }
@@ -217,6 +217,11 @@ export function noControlnets(): Record<ControlKind, string> {
 }
 
 /** The kinds that have a ControlNet typed, trimmed. */
+/** The kinds whose ControlNets are set in Settings: ComfyUI's built-in graph and an A1111 web UI's extension. */
+function controlled(kind: BackendKind): boolean {
+  return kind === 'comfyui' || kind === 'a1111'
+}
+
 function filledControlnets(controlnets: Record<ControlKind, string>): Partial<Record<ControlKind, string>> {
   return Object.fromEntries(CONTROL_KINDS.map((kind) => [kind, controlnets[kind].trim()]).filter(([, file]) => file))
 }

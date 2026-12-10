@@ -123,13 +123,14 @@ test('a moved slider can be put back, and Reset puts the whole form back', async
 })
 
 // "Backends that cannot do something list it under Not available on this
-// backend"; an A1111 web UI cannot follow a skeleton (pose.md).
+// backend"; an A1111 web UI follows a skeleton only with the engine running,
+// which the E2E server has not got (pose.md).
 test('what the A1111 web UI cannot do is listed, with why', async ({ page }) => {
   await open(page)
   const line = page.getByText(/^Not available on this backend: /)
   await expect(line).toContainText('Skeleton pose')
   await line.click()
-  await expect(page.getByText(/Latentry cannot drive pose control on an A1111 web UI/)).toBeVisible()
+  await expect(page.getByText(/Latentry's built-in engine finds the people and draws the skeleton/)).toBeVisible()
 })
 
 // "Results: In gallery, Use as source, Save without settings, Save with

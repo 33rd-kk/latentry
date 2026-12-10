@@ -26,9 +26,9 @@ export interface BackendConfig {
   token?: string
   /** comfyui: the checkpoint to draw with, as ComfyUI lists it; else its first. */
   model?: string
-  /** comfyui: the ControlNet the built-in graph follows a skeleton with, as ComfyUI lists it; no pose without one. */
+  /** comfyui and a1111: the ControlNet a skeleton is followed with, as ComfyUI (built-in graph) or the web UI's ControlNet extension lists it; no pose without one. */
   controlnet?: string
-  /** comfyui: for each control picture kind, the ControlNet that follows it, as ComfyUI lists it; a kind without one is not offered. */
+  /** comfyui and a1111: for each control picture kind, the ControlNet that follows it, as listed there; a kind without one is not offered. */
   controlnets?: Partial<Record<ControlKind, string>>
   /** comfyui: a folder of API-format workflows to pick from on the Generate page. */
   workflowsDir?: string
@@ -80,7 +80,7 @@ export type HintedFeature = (typeof HINTED_FEATURES)[number]
 export interface FeatureHint {
   reason: 'kind' | 'not-reported' | 'declined' | 'setup'
   /** For `setup`: what is missing before Latentry can use the feature there. */
-  need?: 'controlnet' | 'engine' | 'nodes' | 'marker' | 'controls'
+  need?: 'controlnet' | 'engine' | 'nodes' | 'marker' | 'controls' | 'webuiControlnet' | 'webuiPose' | 'webuiControls'
   /** The server's words, plain text, already trimmed. */
   detail?: string
 }

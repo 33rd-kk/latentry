@@ -62,6 +62,8 @@ writeFileSync(
       { id: 'pose', kind: 'diffusers', url: `http://127.0.0.1:${posePort}/`, profile: 'sdxl' },
       { id: 'pose-single', kind: 'diffusers', url: `http://127.0.0.1:${poseSinglePort}/`, profile: 'sdxl' },
       { id: 'cpp', kind: 'sdcpp', url: `http://127.0.0.1:${sdcppPort}/`, profile: 'generic' },
+      // The same mock web UI with a ControlNet set for edges pictures, through its ControlNet extension.
+      { id: 'forge', kind: 'a1111', url: `http://127.0.0.1:${mockPort}/`, profile: 'generic', controlnets: { canny: 'mock-union [0123abcd]' } },
     ],
     gallery: { saveDir: path.join(root, 'out'), dirs: [], autoTag: false },
     engine: { autoStart: false },

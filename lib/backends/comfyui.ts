@@ -42,14 +42,14 @@ import { isPng, loraCallsInPrompt, loraName, modelFileName, removePngText, type 
 import { hiresSize, hiresSteps, LANCZOS } from '@/lib/diffusion/hires'
 import { SECRET_GRACE_MS } from '@/lib/diffusion/job-store'
 import { MAX_REQUEST_BODY_BYTES } from '@/lib/limits'
-import { engineBackends } from '@/lib/engine/supervisor'
 import { getProfile } from '@/lib/profiles'
 import { comfyHints, problemOf } from './hints'
 import { cloudNodes, cloudRefusal, type CloudCheck } from './comfy-cloud-nodes'
 import { fillWorkflow, poseSlots, readWorkflow, type ComfyGraph, type SkeletonStyle } from './comfy-workflows'
-import { DiffusersAdapter } from './diffusers'
+import { runningEngine, type PoseReader } from './pose-engine'
 import { blankPng, letterboxedControl, preparedImages, preparedSkeleton } from './images'
 import { errorMessage, isAbortError, REDIRECT_REFUSED, redactPaths } from './http'
+export type { PoseReader } from './pose-engine'
 import type {
   BackendAdapter,
   BackendConfig,
@@ -250,15 +250,6 @@ interface StaticInfo {
   unionTypes: string[] | null
   /** UpscaleModelLoader's files, folders included; empty without the node. */
   upscaleModels: string[]
-}
-
-/** Finds a running engine to draw skeletons with; null when none runs. Separable for the verify script. */
-export type PoseReader = () => Pick<BackendAdapter, 'pose'> | null
-
-/** The first of Latentry's running engines: its pose detection is on the CPU, whatever model it has. */
-function runningEngine(): Pick<BackendAdapter, 'pose'> | null {
-  const engine = engineBackends()[0]
-  return engine ? new DiffusersAdapter(engine) : null
 }
 
 // Per backend id, so separate requests (each builds its own adapter) share them.

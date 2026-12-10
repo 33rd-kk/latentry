@@ -741,14 +741,14 @@ async function main() {
   eq(hiddenPose.uploads.map(({ name }) => name), ['hidden-pose-source.png', 'hidden-pose-pose.png', 'hidden-pose-source.png', 'hidden-pose-pose.png'], 'a secret pose run blanks the skeleton as well as the source')
   eq(hiddenPose.deleted, ['p1'], 'and deletes its prompt from the history')
 
-  const stored = (kind: 'comfyui' | 'a1111', controlnet: unknown) => {
+  const stored = (kind: 'comfyui' | 'a1111' | 'diffusers', controlnet: unknown) => {
     const checked = validateSettings({ backends: [{ id: 'c', kind, url: 'http://c:1', profile: 'sdxl', controlnet }] }, { version: 1 }, {})
     return checked.ok ? checked.settings.backends?.[0].controlnet : checked.errors
   }
   eq(
-    [stored('comfyui', ' sdxl/openpose.safetensors '), stored('comfyui', ''), stored('a1111', 'x.safetensors')],
-    ['sdxl/openpose.safetensors', undefined, undefined],
-    'settings keep a comfyui backend\'s ControlNet, trimmed; blank is none, and other kinds keep none'
+    [stored('comfyui', ' sdxl/openpose.safetensors '), stored('comfyui', ''), stored('a1111', ' x.safetensors '), stored('diffusers', 'x.safetensors')],
+    ['sdxl/openpose.safetensors', undefined, 'x.safetensors', undefined],
+    'settings keep a comfyui or a1111 backend\'s ControlNet, trimmed; blank is none, and other kinds keep none'
   )
   eq(
     [stored('comfyui', 'two\nlines'), stored('comfyui', 'x'.repeat(513)), stored('comfyui', 5)],

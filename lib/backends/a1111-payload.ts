@@ -120,3 +120,59 @@ export async function toA1111Payload(
   }
   return { path: '/sdapi/v1/img2img', body }
 }
+
+/** A picture for the web UI's ControlNet extension to follow, already drawn by Latentry at the run's size. */
+export interface ControlUnit {
+  png: Buffer
+  /** As the extension lists it (/controlnet/model_list). */
+  model: string
+  weight: number
+}
+
+/**
+ * The ControlNet extension's units for a run, under the script's name as the
+ * web UI lists it ("controlnet"): one per picture, pose first. Latentry has
+ * already drawn each picture, so no preprocessor runs there ("None"), and
+ * the extension is asked not to hand back or keep a detected map.
+ */
+export function controlScripts(script: string, units: ControlUnit[]): Record<string, unknown> {
+  return {
+    [script]: {
+      args: units.map((unit) => ({
+        enabled: true,
+        image: unit.png.toString('base64'),
+        module: 'None',
+        model: unit.model,
+        weight: unit.weight,
+        // Drawn at the run's own size; the hires pass gets it scaled by the extension.
+        resize_mode: 'Just Resize',
+        guidance_start: 0,
+        guidance_end: 1,
+        control_mode: 'Balanced',
+        pixel_perfect: false,
+        hr_option: 'Both',
+        save_detected_map: false,
+      })),
+    },
+  }
+}
+
+/**
+ * The pictures of a run out of a generate answer's `images`: `total` of them
+ * from the `index_of_first_image` its info gives (a grid can come first, and
+ * the ControlNet extension can add its detected maps after). Without that
+ * index, the last `total`, which holds while nothing follows them.
+ */
+export function picturesFrom(images: string[], info: unknown, total: number): string[] {
+  let parsed: unknown = info
+  if (typeof info === 'string') {
+    try {
+      parsed = JSON.parse(info)
+    } catch {
+      parsed = null
+    }
+  }
+  const first = (parsed as { index_of_first_image?: unknown } | null)?.index_of_first_image
+  if (typeof first === 'number' && Number.isInteger(first) && first >= 0 && first < images.length) return images.slice(first, first + total)
+  return images.length > total ? images.slice(images.length - total) : images
+}
