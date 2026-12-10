@@ -6,7 +6,10 @@ to follow, turn their pose in 3D and frame it if you like, and the run is
 drawn along that skeleton. It needs a backend that offers pose control: the
 built-in engine (SDXL models and Anima v1.0), a ComfyUI backend while the
 engine runs, with a Pose ControlNet or a workflow of your own (see
-[Backends](../reference/backends.md#pose)), or a server that implements it
+[Backends](../reference/backends.md#pose)), an A1111 / Forge web UI with its
+ControlNet extension and a Pose ControlNet while the engine runs (see
+[ControlNet on A1111 / Forge](../reference/backends.md#controlnet-on-a1111-forge)),
+or a server that implements it
 (see the [backend API](../backend-api.md)).
 
 ## Take a pose from a picture
@@ -109,8 +112,11 @@ the feature on:
   yourself has not announced pose. It needs `pose_control: true` in
   `/api/health`, `POST /api/pose`, and the `pose_*` fields on
   `/api/generate` (see [POST /api/pose](../backend-api.md#post-apipose)).
-- An A1111 web UI cannot follow a skeleton through Latentry. Use the built-in
-  engine or a diffusers-compatible server.
+- On an A1111 web UI or ComfyUI, it names what is still missing: its
+  ControlNet extension or nodes, a Pose ControlNet in Settings, or the
+  engine, which draws the skeleton (see
+  [ControlNet on A1111 / Forge](../reference/backends.md#controlnet-on-a1111-forge)
+  and [Pose](../reference/backends.md#pose)).
 
 When the pose works but the **3D** button does not appear, a note under the
 skeleton says so. The backend's `/api/pose` needs to take `want_3d` and

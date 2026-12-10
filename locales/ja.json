@@ -336,8 +336,6 @@
         "a1111": {
           "img2img": "この種類のバックエンドには、Latentry から元画像を送れません。",
           "inpaint": "この種類のバックエンドには、Latentry からインペイントのマスクを送れません。",
-          "pose": "Latentry は A1111 web UI のポーズ制御を操作できません。ポーズには diffusers 互換サーバーか Latentry のエンジンを使ってください。",
-          "control": "LatentryはまだA1111系Web UIにコントロール画像を送れません。",
           "ip_adapter": "LatentryはまだA1111系Web UIに参照画像を送れません。"
         },
         "sdcpp": {
@@ -353,7 +351,10 @@
         "marker": "このワークフローには latentry:pose と印を付けた LoadImage がありません。ComfyUI でタイトルにその印を付けてワークフローのポーズノードにつなぎ、Export (API) でもう一度書き出してください。",
         "controls": "設定で、このバックエンドのエッジ・深度・線画用のControlNetを選んでください（SDXLならxinsirのunionなど、ユニオンControlNet 1つで3種類すべてに使えます）。",
         "ipAdapterNodes": "このComfyUIにはIPAdapterModelLoader・IPAdapterAdvanced・CLIPVisionLoaderがありません。ComfyUI_IPAdapter_plusのノードを入れて、ComfyUIを再起動してください。",
-        "ipAdapter": "設定で、このバックエンドのIP-AdapterとCLIP visionのファイルを選んでください（ComfyUIのipadapterフォルダとclip_visionフォルダから。SDXLならip-adapter-plus_sdxl_vit-hとViT-Hの画像エンコーダー）。"
+        "ipAdapter": "設定で、このバックエンドのIP-AdapterとCLIP visionのファイルを選んでください（ComfyUIのipadapterフォルダとclip_visionフォルダから。SDXLならip-adapter-plus_sdxl_vit-hとViT-Hの画像エンコーダー）。",
+        "webuiControlnet": "この Web UI には ControlNet 拡張機能がありません。Forge とその派生版には組み込まれています。A1111 では sd-webui-controlnet を入れて、Web UI を再起動してください。",
+        "webuiPose": "設定で、このバックエンドの Pose ControlNet を選んでください（Web UI の ControlNet モデルフォルダーにある、チェックポイントに合う OpenPose ControlNet。Illustrious と NoobAI のモデルには NoobAI-XL OpenPose、それ以外の SDXL モデルには xinsir のもの）。",
+        "webuiControls": "設定で、このバックエンドのエッジ・深度・線画用の ControlNet を、Web UI の ControlNet モデルフォルダーから選んでください。"
       },
       "notReported": {
         "img2img": "サーバーの /api/health が \"img2img\": false か、何も答えていません。その項目を外す（または true にする）とともに、/api/generate で \"init_image_base64\" と \"strength\" を受け付けてください。",
@@ -748,10 +749,13 @@
     "backendModelHint": "ComfyUI が描くのに使うチェックポイントです。「テスト」で、ある分を一覧にします。",
     "backendControlnet": "Pose ControlNet",
     "backendControlnetNone": "なし（組み込みグラフでポーズを使わない）",
+    "backendControlnetNoneA1111": "なし（ポーズを使わない）",
     "backendControlnetHint": "組み込みグラフがスケルトンに従うための ControlNet で、チェックポイントに合う OpenPose ControlNet です（Illustrious と NoobAI のモデルには NoobAI-XL OpenPose、それ以外の SDXL モデルには xinsir のもの）。「テスト」で ComfyUI にある分を一覧にします。スケルトンは Latentry のエンジンが描くので、ComfyUI に送られるのはスケルトンだけで、元の画像は送られません。",
+    "backendControlnetHintA1111": "Web UI の ControlNet 拡張機能がスケルトンに従うための ControlNet で、チェックポイントに合う OpenPose ControlNet です（Illustrious と NoobAI のモデルには NoobAI-XL OpenPose、それ以外の SDXL モデルには xinsir のもの）。「テスト」で Web UI にある分を一覧にします。スケルトンは Latentry のエンジンが描くので、Web UI に送られるのはスケルトンだけで、元の画像は送られません。",
     "backendControlnets": "コントロール画像用のControlNet",
     "backendControlnetsNone": "なし",
     "backendControlnetsHint": "コントロール画像の種類（エッジ・深度・線画）ごとに、組み込みグラフで従わせるControlNetです。指定のない種類は表示されません。ユニオンControlNet（SDXLならxinsirのunion）1つで3種類すべてに使えます。その場合は各欄に同じものを指定してください。「テスト」でComfyUIにあるものが一覧に出ます。コントロール画像はLatentryが作るので、ComfyUIへ送るのはそれだけで、参照画像は送りません。",
+    "backendControlnetsHintA1111": "コントロール画像の種類（エッジ・深度・線画）ごとに、Web UI の ControlNet 拡張機能で従わせる ControlNet です。指定のない種類は表示されません。「テスト」で Web UI にあるものが一覧に出ます。コントロール画像は Latentry が作るので、Web UI へ送るのはそれだけで、参照画像は送りません。",
     "backendIpAdapter": "参照画像（IP-Adapter）",
     "backendIpAdapterFile": "IP-Adapter",
     "backendClipVision": "CLIP vision",

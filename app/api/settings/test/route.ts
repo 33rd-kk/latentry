@@ -1,5 +1,6 @@
 import { jsonError, json, readJson } from '@/lib/api'
 import { adapterFor } from '@/lib/backends'
+import { A1111Adapter } from '@/lib/backends/a1111'
 import { ComfyUIAdapter } from '@/lib/backends/comfyui'
 import { getBackendConfig } from '@/lib/backends/config'
 import { BACKEND_KINDS, type BackendKind } from '@/lib/backends/types'
@@ -44,12 +45,14 @@ export async function POST(request: Request) {
     ...(clipVision ? { clipVision } : {}),
   })
   const status = await adapter.status()
-  // ComfyUI's checkpoints, ControlNets and IP-Adapter files, folders included, to choose
-  // from: only this settings page sees them (the route is for clients that may edit settings).
+  // ComfyUI's checkpoints, ControlNets and IP-Adapter files, folders included (or the
+  // ControlNets an A1111 web UI's extension lists), to choose from: only this settings
+  // page sees them (the route is for clients that may edit settings).
   const comfy = adapter instanceof ComfyUIAdapter && status.alive ? adapter : null
+  const webUi = adapter instanceof A1111Adapter && status.alive ? adapter : null
   const [checkpoints, controlnets, swarmui, reference] = comfy
     ? await Promise.all([comfy.checkpoints(), comfy.controlnets(), comfy.sharedBySwarmui(), comfy.referenceFiles()])
-    : [null, null, null, null]
+    : [null, webUi ? await webUi.controlnets() : null, null, null]
   return json({
     alive: status.alive,
     model: status.model,

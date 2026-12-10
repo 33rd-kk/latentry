@@ -12,7 +12,7 @@ import { check, done, eq } from './assert'
 import { modeOf, toGenerateRequest } from '../lib/api'
 import { HIRES_LIMITS, hiresSchedule, hiresSize, maxHiresScale } from '../lib/diffusion/hires'
 import { A1111Adapter } from '../lib/backends/a1111'
-import { seedsFromInfo, toA1111Payload } from '../lib/backends/a1111-payload'
+import { picturesFrom, seedsFromInfo, toA1111Payload } from '../lib/backends/a1111-payload'
 import { chooseTaggerModel, parseTaggerCaption } from '../lib/backends/a1111-tagger'
 import type { A1111Transport } from '../lib/backends/a1111-transport'
 import { DiffusersAdapter, engineFailure, healthMaxSide, listedOr, toEvent } from '../lib/backends/diffusers'
@@ -51,6 +51,8 @@ function scriptedWebUi(options: {
   progress: Record<string, unknown>[]
   pollsBeforeDone: number
   result: { status: number; body: unknown }
+  /** With the ControlNet extension, listing these ControlNets. */
+  controlnets?: string[]
 }) {
   const calls: { method: string; path: string; body?: unknown }[] = []
   let polls = 0
@@ -67,6 +69,8 @@ function scriptedWebUi(options: {
       if (path === '/sdapi/v1/samplers') return { status: 200, body: [{ name: 'Euler a' }, { name: 'DPM++ 2M' }] }
       if (path === '/sdapi/v1/schedulers') return { status: 200, body: [{ name: 'karras', label: 'Karras' }] }
       if (path === '/sdapi/v1/options') return { status: 200, body: { sd_model_checkpoint: 'sdxl\\anime\\waiNSFW.safetensors [abc123]' } }
+      if (options.controlnets && path === '/sdapi/v1/scripts') return { status: 200, body: { txt2img: ['x/y/z plot', 'controlnet'], img2img: ['loopback', 'controlnet'] } }
+      if (options.controlnets && path === '/controlnet/model_list') return { status: 200, body: { model_list: ['None', ...options.controlnets] } }
       return { status: 404, body: null }
     },
     post(path, body) {
@@ -514,7 +518,22 @@ async function main() {
   eq(hintDetail(42), undefined, 'a reason that is not text is none')
   const long = hintDetail('x'.repeat(500))
   check(long?.length === MAX_HINT_DETAIL && long.endsWith('…'), 'a long reason is cut to the limit')
-  eq(a1111Hints(true), { pose: { reason: 'kind' }, control: { reason: 'kind' }, ip_adapter: { reason: 'kind' } }, 'A1111 cannot take a pose, a control picture or a reference, by kind')
+  eq(
+    a1111Hints(true, { extension: false, engine: true, pose: false, kinds: 0 }),
+    { ip_adapter: { reason: 'kind' }, pose: { reason: 'setup', need: 'webuiControlnet' }, control: { reason: 'setup', need: 'webuiControlnet' } },
+    'A1111 without the ControlNet extension: pose and controls name it; a reference is not driven there, by kind'
+  )
+  eq(
+    a1111Hints(true, { extension: true, engine: false, pose: true, kinds: 1 }),
+    { ip_adapter: { reason: 'kind' }, pose: { reason: 'setup', need: 'engine' } },
+    'with the extension but no engine, pose names the engine'
+  )
+  eq(
+    a1111Hints(true, { extension: true, engine: true, pose: false, kinds: 0 }),
+    { ip_adapter: { reason: 'kind' }, pose: { reason: 'setup', need: 'webuiPose' }, control: { reason: 'setup', need: 'webuiControls' } },
+    'and with no ControlNet set (or none listed), Settings'
+  )
+  eq(a1111Hints(true, { extension: true, engine: true, pose: true, kinds: 3 }), { ip_adapter: { reason: 'kind' } }, 'all set: only the reference hint is left')
   eq(diffusersHints({ pose_control: true, control_kinds: [], ip_adapter: true, hires: true, upscale: true }), { control: { reason: 'not-reported' } }, 'an empty list of control kinds is none')
   eq(
     diffusersHints({ pose_control: true, control_kinds: false, ip_adapter: true, hires: true, upscale: true, unavailable: { control: 'Canny, depth and line art need an SDXL model.' } }),
@@ -523,7 +542,107 @@ async function main() {
   )
   eq(controlKinds(['depth', 'blur', 'canny', 'depth']), ['canny', 'depth'], 'control kinds: the known ones only, each once')
   eq(controlKinds('canny'), [], 'and nothing from a field that is not a list')
-  eq(a1111Hints(false), {}, 'an A1111 that is down gets no feature hints')
+  eq(a1111Hints(false, { extension: false, engine: false, pose: false, kinds: 0 }), {}, 'an A1111 that is down gets no feature hints')
+
+  // ── A1111 ControlNet: pose and control pictures ──
+  eq(picturesFrom(['grid', 'a', 'b'], JSON.stringify({ index_of_first_image: 1 }), 2), ['a', 'b'], 'pictures: from index_of_first_image, past a grid')
+  eq(picturesFrom(['a', 'map1', 'map2'], { index_of_first_image: 0 }, 1), ['a'], "and not the ControlNet extension's detected maps after them")
+  eq(picturesFrom(['grid', 'a', 'b'], '{}', 2), ['a', 'b'], 'without the index, the last ones')
+  eq(picturesFrom(['a'], '{"index_of_first_image": 5}', 1), ['a'], 'an index past the list is ignored')
+  const skeleton = (await sharp({ create: { width: 100, height: 150, channels: 3, background: '#000' } }).png().toBuffer()).toString('base64')
+  const edges = (await sharp({ create: { width: 200, height: 100, channels: 4, background: '#fff' } }).png().toBuffer()).toString('base64')
+  const fakeEngine = () => ({ pose: async (request: { style?: string }) => ({ ok: true as const, value: { drawnAs: request.style } }) })
+  const noEngine = () => null
+  const NETS = { controlnet: 'noob-openpose', controlnets: { canny: 'union-sdxl', depth: 'union-sdxl', lineart: 'not-there' } }
+  const webUiWith = (controlnets: string[] | undefined, images: string[] = [png.toString('base64')], info: unknown = JSON.stringify({ all_seeds: [5], index_of_first_image: 0 })) =>
+    scriptedWebUi({
+      progress: [{ job_count: 0, job_timestamp: 'old' }, { job_count: 1, job_no: 0, job_timestamp: 'cn', sampling_step: 3, sampling_steps: 20 }, { job_count: 0, job_timestamp: 'cn' }],
+      pollsBeforeDone: 2,
+      result: { status: 200, body: { images, info } },
+      ...(controlnets ? { controlnets } : {}),
+    })
+
+  const bare = await new A1111Adapter({ id: 'cn-none', kind: 'a1111', url: 'http://web.ui', profile: 'sdxl', ...NETS }, webUiWith(undefined).transport, fakeEngine).status()
+  eq([bare.capabilities.pose, bare.capabilities.control], [false, []], 'no ControlNet extension: no pose, no controls')
+  eq(bare.hints?.control, { reason: 'setup', need: 'webuiControlnet' }, 'and the hint names the extension')
+  const ready = await new A1111Adapter({ id: 'cn-ready', kind: 'a1111', url: 'http://web.ui', profile: 'sdxl', ...NETS }, webUiWith(['noob-openpose', 'union-sdxl']).transport, fakeEngine).status()
+  eq([ready.capabilities.pose, ready.capabilities.control], [true, ['canny', 'depth']], 'with the extension: pose, and the kinds whose ControlNet it lists')
+  eq(ready.hints, { ip_adapter: { reason: 'kind' } }, 'nothing left to set up')
+  const engineOff = await new A1111Adapter({ id: 'cn-engine', kind: 'a1111', url: 'http://web.ui', profile: 'sdxl', ...NETS }, webUiWith(['noob-openpose']).transport, noEngine).status()
+  eq([engineOff.capabilities.pose, engineOff.hints?.pose], [false, { reason: 'setup', need: 'engine' }], 'pose needs the engine to draw the skeleton')
+  const unlisted = await new A1111Adapter({ id: 'cn-unlisted', kind: 'a1111', url: 'http://web.ui', profile: 'sdxl', controlnet: 'gone' }, webUiWith(['other']).transport, fakeEngine).status()
+  eq([unlisted.hints?.pose, unlisted.hints?.control], [{ reason: 'setup', need: 'webuiPose' }, { reason: 'setup', need: 'webuiControls' }], 'a Pose ControlNet it does not list, and none for controls: Settings')
+
+  const poseRun = webUiWith(['noob-openpose', 'union-sdxl'], [png.toString('base64'), 'MAP1', 'MAP2'])
+  const poseAdapter = new A1111Adapter({ id: 'cn-run', kind: 'a1111', url: 'http://web.ui', profile: 'sdxl', ...NETS }, poseRun.transport, fakeEngine)
+  const both = await poseAdapter.start({
+    ...REQUEST,
+    image_count: 1,
+    pose_image_base64: skeleton,
+    pose_is_skeleton: true,
+    pose_strength: 0.8,
+    control_kind: 'canny',
+    control_image_base64: edges,
+    control_strength: 0.7,
+    hr_scale: 1.5,
+  })
+  check(both.ok, 'a run with a skeleton, a control picture and hires fix starts')
+  const bothEvents = both.ok ? await collect(both.value) : []
+  eq(bothEvents.filter((event) => event.type === 'image').length, 1, "the extension's detected maps are not pictures of the run")
+  const sentBoth = poseRun.calls.find((call) => call.path === '/sdapi/v1/txt2img')?.body as Record<string, unknown> | undefined
+  const units = ((sentBoth?.alwayson_scripts as Record<string, { args: Record<string, unknown>[] }> | undefined)?.controlnet?.args ?? [])
+  eq(
+    units.map(({ enabled, module, model, weight, resize_mode, guidance_start, guidance_end, hr_option, save_detected_map }) => ({ enabled, module, model, weight, resize_mode, guidance_start, guidance_end, hr_option, save_detected_map })),
+    [
+      { enabled: true, module: 'None', model: 'noob-openpose', weight: 0.8, resize_mode: 'Just Resize', guidance_start: 0, guidance_end: 1, hr_option: 'Both', save_detected_map: false },
+      { enabled: true, module: 'None', model: 'union-sdxl', weight: 0.7, resize_mode: 'Just Resize', guidance_start: 0, guidance_end: 1, hr_option: 'Both', save_detected_map: false },
+    ],
+    'two units, pose first: no preprocessor there, its strength, both passes, no detected map kept'
+  )
+  eq([sentBoth?.enable_hr, sentBoth?.hr_scale], [true, 1.5], 'hires fix goes with them')
+  const unitSizes = await Promise.all(units.map(async (unit) => {
+    const meta = await sharp(Buffer.from(String(unit.image), 'base64')).metadata()
+    return [meta.width, meta.height, meta.channels]
+  }))
+  eq(unitSizes, [[832, 1216, 3], [832, 1216, 3]], 'both pictures drawn at the run size, RGB')
+  const letterboxed = await sharp(Buffer.from(String(units[1]?.image), 'base64')).raw().toBuffer({ resolveWithObject: true })
+  eq([letterboxed.data[0], letterboxed.data[(608 * 832 + 416) * 3]], [0, 255], 'the control picture is letterboxed on black, not stretched')
+
+  const img2imgRun = webUiWith(['union-sdxl'])
+  const sourcePicture = (await sharp({ create: { width: 640, height: 480, channels: 3, background: '#888' } }).png().toBuffer()).toString('base64')
+  const fromSource = await new A1111Adapter({ id: 'cn-img2img', kind: 'a1111', url: 'http://web.ui', profile: 'sdxl', ...NETS }, img2imgRun.transport, fakeEngine).start({
+    ...REQUEST,
+    image_count: 1,
+    init_image_base64: sourcePicture,
+    strength: 0.5,
+    control_kind: 'depth',
+    control_image_base64: edges,
+  })
+  if (fromSource.ok) await collect(fromSource.value)
+  const sentImg2img = img2imgRun.calls.find((call) => call.path === '/sdapi/v1/img2img')?.body as Record<string, unknown> | undefined
+  const img2imgUnit = (sentImg2img?.alwayson_scripts as Record<string, { args: Record<string, unknown>[] }> | undefined)?.controlnet?.args?.[0]
+  const img2imgMeta = img2imgUnit ? await sharp(Buffer.from(String(img2imgUnit.image), 'base64')).metadata() : null
+  eq([img2imgUnit?.model, img2imgUnit?.weight, img2imgMeta?.width, img2imgMeta?.height], ['union-sdxl', 0.5, sentImg2img?.width, sentImg2img?.height], 'img2img: the unit at its default strength, drawn at the size fitted to the source')
+
+  const refusals: [string, Record<string, unknown>, Record<string, unknown>, string[] | undefined, RegExp][] = [
+    ['a pose that is not a drawn skeleton', { pose_image_base64: skeleton }, NETS, ['noob-openpose'], /drawn skeleton only/],
+    ['no ControlNet extension', { pose_image_base64: skeleton, pose_is_skeleton: true }, NETS, undefined, /ControlNet extension/],
+    ['no Pose ControlNet set', { pose_image_base64: skeleton, pose_is_skeleton: true }, {}, ['noob-openpose'], /Choose a Pose ControlNet/],
+    ['a Pose ControlNet it does not list', { pose_image_base64: skeleton, pose_is_skeleton: true }, { controlnet: 'gone' }, ['noob-openpose'], /not in the web UI's list: gone/],
+    ['a kind with no ControlNet set', { control_kind: 'lineart', control_image_base64: edges }, { controlnets: { canny: 'union-sdxl' } }, ['union-sdxl'], /ControlNet for lineart pictures/],
+    ['a kind whose ControlNet it does not list', { control_kind: 'lineart', control_image_base64: edges }, NETS, ['union-sdxl'], /lineart pictures is not in the web UI's list: not-there/],
+    ['a reference picture', { ip_adapter_image_base64: edges }, NETS, ['union-sdxl'], /reference picture/],
+  ]
+  for (const [what, fields, nets, listed, error] of refusals) {
+    const refusing = webUiWith(listed)
+    const refused = await new A1111Adapter({ id: `cn-refuse-${what}`, kind: 'a1111', url: 'http://web.ui', profile: 'sdxl', ...nets }, refusing.transport, fakeEngine).start({ ...REQUEST, image_count: 1, ...fields })
+    check(!refused.ok && refused.status === 400 && error.test(refused.error), `refused before anything is sent: ${what}`)
+    check(!refusing.calls.some((call) => call.method === 'POST'), `and nothing posted: ${what}`)
+  }
+
+  eq(await new A1111Adapter({ id: 'cn-pose', kind: 'a1111', url: 'http://web.ui', profile: 'sdxl' }, webUiWith(undefined).transport, fakeEngine).pose({ image_base64: skeleton } as never), { ok: true, value: { drawnAs: 'openpose' } }, 'pose(): the engine draws it, OpenPose-style')
+  const noPose = await new A1111Adapter({ id: 'cn-pose-off', kind: 'a1111', url: 'http://web.ui', profile: 'sdxl' }, webUiWith(undefined).transport, noEngine).pose({ image_base64: skeleton } as never)
+  check(!noPose.ok && noPose.status === 503, 'and without a running engine it says to start one')
 
   // ── A backend open to the network without a login ──
   const open = (kind: 'diffusers' | 'a1111' | 'comfyui', url: string, hasToken = false) => openBackendWarning({ kind, url, hasToken })

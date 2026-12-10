@@ -12,20 +12,27 @@
 // - /sdapi/v1/interrupt stops whatever is running. Cancel only sends it while
 //   the run in progress is the one this adapter started (matched by
 //   job_timestamp), so it cannot stop someone else's work in the web UI.
-// - No pose control (that would mean driving the ControlNet extension).
+// - Pose and control pictures go through the ControlNet extension (built
+//   into Forge) with a ControlNet chosen in Settings. Latentry draws each
+//   picture (pose with its own engine, which must be running), so the
+//   extension runs no preprocessor of its own.
+// - No reference picture (IP-Adapter).
 // - Tagging needs the WD14 tagger extension (/tagger/v1/*).
 //
 // Beside it: a1111-transport.ts (the HTTP), a1111-payload.ts (a request in
 // the web UI's field names) and a1111-tagger.ts (the tagger's answer).
 
+import { CONTROL_KINDS, type ControlKind } from '@/lib/control/kinds'
 import { hiresSteps, LANCZOS } from '@/lib/diffusion/hires'
 import { loraCallsInPrompt } from '@/lib/image-meta'
 import { getProfile } from '@/lib/profiles'
 import { a1111Hints, problemOf } from './hints'
 import { errorMessage, isAbortError, stripDataUrl } from './http'
-import { DEFAULT, seedsFromInfo, toA1111Payload, type A1111Payload } from './a1111-payload'
+import { controlScripts, DEFAULT, picturesFrom, seedsFromInfo, toA1111Payload, type A1111Payload, type ControlUnit } from './a1111-payload'
 import { chooseTaggerModel, parseTaggerCaption } from './a1111-tagger'
 import { httpTransport, type A1111Transport, type ProgressState } from './a1111-transport'
+import { letterboxedControl, preparedSkeleton } from './images'
+import { runningEngine, type PoseReader } from './pose-engine'
 import type {
   BackendAdapter,
   BackendConfig,
@@ -34,6 +41,7 @@ import type {
   BackendStatus,
   GenerateRequest,
   Outcome,
+  PoseRequest,
   Preset,
   WdTag,
 } from './types'
@@ -55,6 +63,10 @@ interface StaticInfo {
   schedulers: string[]
   upscalers: string[]
   taggerModel: string | null
+  /** The ControlNet extension's script name, as /sdapi/v1/scripts lists it for txt2img; null without the extension. */
+  controlnetScript: string | null
+  /** The ControlNets it lists, "None" left out; empty without the extension. */
+  controlnets: string[]
 }
 
 // Per backend id, so separate requests (each builds its own adapter) share them.
@@ -79,6 +91,20 @@ function localUpscalers(body: unknown): string[] {
   })
 }
 
+/** The ControlNet extension's script, as a /sdapi/v1/scripts answer names it for txt2img and img2img. */
+function controlnetScriptIn(body: unknown): string | null {
+  const lists = (body ?? {}) as { txt2img?: unknown; img2img?: unknown }
+  const find = (list: unknown) => (Array.isArray(list) ? list.find((name): name is string => typeof name === 'string' && name.toLowerCase() === 'controlnet') : undefined)
+  const script = find(lists.txt2img)
+  return script && find(lists.img2img) ? script : null
+}
+
+/** The ControlNets a /controlnet/model_list answer names, "None" (no model) left out. */
+function controlnetModels(body: unknown): string[] {
+  const list = (body as { model_list?: unknown } | null)?.model_list
+  return Array.isArray(list) ? list.filter((name): name is string => typeof name === 'string' && name.length > 0 && name !== 'None') : []
+}
+
 function names(body: unknown, key: 'name' | 'label'): string[] {
   if (!Array.isArray(body)) return []
   return body
@@ -88,12 +114,15 @@ function names(body: unknown, key: 'name' | 'label'): string[] {
 
 export class A1111Adapter implements BackendAdapter {
   private readonly http: A1111Transport
+  private readonly poseReader: PoseReader
 
   constructor(
     readonly config: BackendConfig,
-    transport?: A1111Transport
+    transport?: A1111Transport,
+    poseReader?: PoseReader
   ) {
     this.http = transport ?? httpTransport(config)
+    this.poseReader = poseReader ?? runningEngine
   }
 
   /** The web UI's progress, or why it did not answer. */
@@ -121,13 +150,16 @@ export class A1111Adapter implements BackendAdapter {
         return null
       }
     }
-    const [samplers, schedulers, upscalers, latentModes, interrogators] = await Promise.all([
+    const [samplers, schedulers, upscalers, latentModes, interrogators, scripts] = await Promise.all([
       get('/sdapi/v1/samplers'),
       get('/sdapi/v1/schedulers'),
       get('/sdapi/v1/upscalers'),
       get('/sdapi/v1/latent-upscale-modes'),
       get('/tagger/v1/interrogators'),
+      get('/sdapi/v1/scripts'),
     ])
+    const controlnetScript = controlnetScriptIn(scripts)
+    const controlnets = controlnetScript ? controlnetModels(await get('/controlnet/model_list')) : []
     const models = Array.isArray((interrogators as { models?: unknown })?.models)
       ? ((interrogators as { models: unknown[] }).models.filter((m) => typeof m === 'string') as string[])
       : []
@@ -139,10 +171,42 @@ export class A1111Adapter implements BackendAdapter {
       // Pixel upscalers, then the latent ones.
       upscalers: [...localUpscalers(upscalers), ...names(latentModes, 'name')],
       taggerModel: chooseTaggerModel(models, process.env.A1111_TAGGER_MODEL?.trim()),
+      controlnetScript,
+      controlnets,
     }
     // Only a complete answer is cached; a web UI still starting up is asked again.
     if (samplers !== null) staticInfo.set(key, info)
     return info
+  }
+
+  /**
+   * The ControlNets the web UI lists now, for Settings to choose from; null
+   * when it does not answer or has no ControlNet extension.
+   */
+  async controlnets(): Promise<string[] | null> {
+    try {
+      const scripts = await this.http.get('/sdapi/v1/scripts', STATUS_TIMEOUT_MS)
+      if (scripts.status !== 200 || !controlnetScriptIn(scripts.body)) return null
+      const list = await this.http.get('/controlnet/model_list', STATUS_TIMEOUT_MS)
+      return list.status === 200 ? controlnetModels(list.body) : null
+    } catch {
+      return null
+    }
+  }
+
+  /** The control picture kinds it can follow here: those with a ControlNet set that the web UI lists. */
+  private controlKinds(info: StaticInfo): ControlKind[] {
+    if (!info.controlnetScript) return []
+    return CONTROL_KINDS.filter((kind) => {
+      const file = this.config.controlnets?.[kind]?.trim()
+      return !!file && info.controlnets.includes(file)
+    })
+  }
+
+  /** Whether the Pose ControlNet set for this backend is one the web UI lists. */
+  private poseNetListed(info: StaticInfo): boolean {
+    const net = this.config.controlnet?.trim()
+    return !!info.controlnetScript && !!net && info.controlnets.includes(net)
   }
 
   async status(): Promise<BackendStatus> {
@@ -152,11 +216,14 @@ export class A1111Adapter implements BackendAdapter {
       this.staticInfo(),
     ])
     const checkpoint = (options?.body as { sd_model_checkpoint?: unknown } | null)?.sd_model_checkpoint
+    const alive = progress !== null
+    const engine = this.poseReader() !== null
+    const kinds = alive ? this.controlKinds(info) : []
     return {
       id: this.config.id,
       kind: this.config.kind,
       profile: this.config.profile,
-      alive: progress !== null,
+      alive,
       busy: (progress?.job_count ?? 0) > 0 || inflightRuns.has(this.config.id),
       // The file's name only: A1111 names it by its path under its models
       // folder ("sdxl\anime\x.safetensors [hash]"), and folder names stay here.
@@ -164,7 +231,8 @@ export class A1111Adapter implements BackendAdapter {
       capabilities: {
         img2img: true,
         inpaint: true,
-        pose: false,
+        pose: alive && engine && this.poseNetListed(info),
+        control: kinds,
         lora: true,
         tag: info.taggerModel !== null,
         presets: false,
@@ -173,7 +241,7 @@ export class A1111Adapter implements BackendAdapter {
         // Its extras upscale the source, then img2img redraws it.
         upscale: true,
       },
-      hints: a1111Hints(progress !== null),
+      hints: a1111Hints(alive, { extension: info.controlnetScript !== null, engine, pose: this.poseNetListed(info), kinds: kinds.length }),
       samplers: info.samplers.length ? [DEFAULT, ...info.samplers] : [],
       schedulers: info.schedulers.length ? [DEFAULT, ...info.schedulers] : [],
       // Lanczos is built into the web UI; a list it did not give still has that.
@@ -187,9 +255,10 @@ export class A1111Adapter implements BackendAdapter {
   }
 
   async start(request: GenerateRequest): Promise<Outcome<AsyncIterable<BackendEvent>>> {
-    if (request.pose_image_base64) {
-      return { ok: false, status: 400, error: 'Pose control is not available on this backend' }
+    if (request.pose_image_base64 && !request.pose_is_skeleton) {
+      return { ok: false, status: 400, error: 'This backend follows a drawn skeleton only (pose_is_skeleton, from /pose)' }
     }
+    if (request.ip_adapter_image_base64) return { ok: false, status: 400, error: 'A reference picture is not available on this backend' }
     if (inflightRuns.has(this.config.id)) {
       return { ok: false, status: 409, error: 'This backend is already generating for Latentry' }
     }
@@ -204,10 +273,56 @@ export class A1111Adapter implements BackendAdapter {
 
     const payload = await toA1111Payload(request, getProfile(this.config.profile).sizeMultiple)
     if (!payload) return { ok: false, status: 400, error: 'Could not read the source image' }
+    const controls = await this.controlUnits(request, payload)
+    if ('error' in controls) return { ok: false, status: 400, error: controls.error }
+    if (controls.scripts) payload.body.alwayson_scripts = controls.scripts
 
     const inflight: Inflight = { runId: null, cancelRequested: false }
     inflightRuns.set(this.config.id, inflight)
     return { ok: true, value: this.run(payload, request, before.job_timestamp ?? null, inflight) }
+  }
+
+  /**
+   * The ControlNet units for a run's skeleton and control picture, drawn at
+   * the size it samples at; none without either. Refused when the web UI has
+   * no ControlNet extension or the ControlNet set for it is not listed.
+   */
+  private async controlUnits(request: GenerateRequest, payload: A1111Payload): Promise<{ scripts?: Record<string, unknown> } | { error: string }> {
+    if (!request.pose_image_base64 && !request.control_image_base64) return {}
+    const info = await this.staticInfo()
+    if (!info.controlnetScript) return { error: 'This web UI does not list the ControlNet extension (Forge has it built in; on A1111, install sd-webui-controlnet)' }
+    const width = payload.body.width as number
+    const height = payload.body.height as number
+    const units: ControlUnit[] = []
+    if (request.pose_image_base64) {
+      const net = this.config.controlnet?.trim()
+      if (!net) return { error: 'Choose a Pose ControlNet for this backend in Settings' }
+      if (!info.controlnets.includes(net)) return { error: `The Pose ControlNet set for this backend is not in the web UI's list: ${net}` }
+      const png = await preparedSkeleton(request.pose_image_base64, width, height)
+      if (!png) return { error: 'Could not read the skeleton image' }
+      units.push({ png, model: net, weight: request.pose_strength ?? 1 })
+    }
+    if (request.control_image_base64) {
+      const kind = request.control_kind
+      const net = kind ? this.config.controlnets?.[kind]?.trim() : undefined
+      if (!kind || !net) return { error: `Choose a ControlNet for ${kind ?? 'these'} pictures for this backend in Settings` }
+      if (!info.controlnets.includes(net)) return { error: `The ControlNet set for ${kind} pictures is not in the web UI's list: ${net}` }
+      const png = await letterboxedControl(request.control_image_base64, width, height)
+      if (!png) return { error: 'Could not read the control picture' }
+      units.push({ png, model: net, weight: request.control_strength ?? 0.5 })
+    }
+    return { scripts: controlScripts(info.controlnetScript, units) }
+  }
+
+  /**
+   * The people in a picture and the skeleton to follow, from Latentry's own
+   * engine: the picture goes there, not to the web UI. Drawn OpenPose-style,
+   * as the SDXL OpenPose ControlNets were trained.
+   */
+  async pose(request: PoseRequest): Promise<Outcome<unknown>> {
+    const engine = this.poseReader()
+    if (!engine?.pose) return { ok: false, status: 503, error: 'Start the built-in engine to read poses' }
+    return engine.pose({ ...request, style: 'openpose' })
   }
 
   private release(inflight: Inflight): void {
@@ -322,9 +437,8 @@ export class A1111Adapter implements BackendAdapter {
 
       const body = result.body as { images?: unknown; info?: unknown }
       const images = Array.isArray(body?.images) ? body.images.filter((image): image is string => typeof image === 'string') : []
-      // With more than one image the web UI can put a grid first; the real
-      // images are the last `total` of the list.
-      const pictures = images.length > total ? images.slice(images.length - total) : images
+      // A grid can come first, and the ControlNet extension's detected maps after.
+      const pictures = picturesFrom(images, body?.info, total)
       const seeds = seedsFromInfo(body?.info)
       const loras = loraCallsInPrompt(request.prompt)
       for (let index = 0; index < pictures.length; index += 1) {

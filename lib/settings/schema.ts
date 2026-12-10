@@ -328,6 +328,8 @@ export function validateSettings(
         const token = typed ?? previous?.token
         // Only ComfyUI is told which checkpoint to load; the others draw with what they have.
         const comfy = raw.kind === 'comfyui'
+        // ControlNets are chosen for ComfyUI's built-in graph and for an A1111 web UI's extension.
+        const nets = comfy || raw.kind === 'a1111'
         stored.push({
           id,
           kind: raw.kind as BackendKind,
@@ -335,8 +337,8 @@ export function validateSettings(
           profile: raw.profile as ProfileId,
           ...(token ? { token } : {}),
           ...(comfy && model ? { model } : {}),
-          ...(comfy && controlnet ? { controlnet } : {}),
-          ...(comfy && controlnets && Object.keys(controlnets).length ? { controlnets } : {}),
+          ...(nets && controlnet ? { controlnet } : {}),
+          ...(nets && controlnets && Object.keys(controlnets).length ? { controlnets } : {}),
           ...(comfy && ipAdapter ? { ipAdapter } : {}),
           ...(comfy && clipVision ? { clipVision } : {}),
           ...(comfy && workflowsDir ? { workflowsDir } : {}),

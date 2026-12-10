@@ -97,7 +97,7 @@ eq(sent[1], { id: 'comfy', kind: 'comfyui', url: 'http://127.0.0.1:8188/', profi
 const typed = { ...draft, backends: [{ ...draft.backends[0], token: 'secret' }, { ...draft.backends[1], clearToken: true, token: '' }] }
 eq([backends(typed)[0].token, backends(typed)[1].token], ['secret', ''], 'a typed token is set, a cleared one emptied')
 const asA1111 = { ...draft, backends: [{ ...draft.backends[1], kind: 'a1111' as const }] }
-eq(Object.keys(backends(asA1111)[0]), ['id', 'kind', 'url', 'profile'], 'model and workflows only for comfyui')
+eq(Object.keys(backends(asA1111)[0]), ['id', 'kind', 'url', 'profile', 'controlnet', 'controlnets'], 'a1111 keeps its ControlNets; model, IP-Adapter and workflows only for comfyui')
 const noFolder = { ...draft, backends: [{ ...draft.backends[1], model: '  ', controlnet: ' ', controlnets: { canny: ' ', depth: '', lineart: '' }, ipAdapter: ' ', clipVision: '', workflowsDir: ' ' }] }
 eq(Object.keys(backends(noFolder)[0]), ['id', 'kind', 'url', 'profile'], 'blank model, ControlNets and folder are left out, and so is sharing')
 const added = emptyBackend()

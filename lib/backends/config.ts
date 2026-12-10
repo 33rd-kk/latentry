@@ -113,11 +113,13 @@ export function parseBackends(env: Env): BackendConfigResult {
     const token = tokenFor(normalizedId, env)
     // Only ComfyUI is told which checkpoint to load; the others draw with what they have.
     const model = kind === 'comfyui' ? fileFor('GEN_MODEL', normalizedId, env) : undefined
-    const controlnet = kind === 'comfyui' ? fileFor('GEN_CONTROLNET', normalizedId, env) : undefined
+    // ControlNets: for ComfyUI's built-in graph and an A1111 web UI's extension.
+    const nets = kind === 'comfyui' || kind === 'a1111'
+    const controlnet = nets ? fileFor('GEN_CONTROLNET', normalizedId, env) : undefined
     // GEN_CONTROL_CANNY_<ID>, _DEPTH_ and _LINEART_: the ControlNet for each control picture kind
     // (not GEN_CONTROLNET_<KIND>_<ID>, which a backend named "depth-…" would read as its pose one).
     const controlnets = Object.fromEntries(
-      kind === 'comfyui' ? CONTROL_KINDS.map((control) => [control, fileFor(`GEN_CONTROL_${control.toUpperCase()}`, normalizedId, env)]).filter(([, file]) => file) : []
+      nets ? CONTROL_KINDS.map((control) => [control, fileFor(`GEN_CONTROL_${control.toUpperCase()}`, normalizedId, env)]).filter(([, file]) => file) : []
     ) as Partial<Record<ControlKind, string>>
     // GEN_IPADAPTER_<ID> and GEN_CLIPVISION_<ID>: the reference picture's two files.
     const ipAdapter = kind === 'comfyui' ? fileFor('GEN_IPADAPTER', normalizedId, env) : undefined

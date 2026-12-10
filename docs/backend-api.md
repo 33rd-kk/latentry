@@ -304,6 +304,7 @@ Start the web UI with `--api` (and `--api-auth user:password` if you set
 | `POST /sdapi/v1/txt2img`, `/sdapi/v1/img2img` | Generating. One image per iteration (`batch_size: 1`, `n_iter: count`) so progress counts images. `save_images: false`, since Latentry saves its own copy. |
 | `POST /sdapi/v1/extra-single-image` | Upscale: enlarges the source to the exact size (`resize_mode: 1`) with the chosen upscaler before `img2img` redraws it at that size, with a schedule long enough to run exactly the hires steps. |
 | `POST /sdapi/v1/interrupt` | Cancel |
+| `GET /sdapi/v1/scripts`, `/controlnet/model_list` | Whether the ControlNet extension is there (`controlnet` for both txt2img and img2img), and the ControlNets it lists, `None` left out |
 | `GET /tagger/v1/interrogators`, `POST /tagger/v1/interrogate` | WD14 tagging, if the [tagger extension](https://github.com/picobyte/stable-diffusion-webui-wd14-tagger) is installed |
 
 Differences from the diffusers-compatible API:
@@ -316,7 +317,18 @@ Differences from the diffusers-compatible API:
 - **Busy means busy.** If the web UI is already generating (from its own tab,
   say), Latentry does not add to the web UI's queue. The run waits in
   Latentry's queue and is sent once the web UI is free.
-- **No pose control.** ControlNet is not driven (yet).
+- **Pose and control pictures go through the ControlNet extension.** A
+  skeleton (drawn by Latentry's engine) and a control picture (made by
+  Latentry) become units in `alwayson_scripts.controlnet.args`, pose first:
+  `enabled`, `image` (base64 PNG at the run's size), `module: "None"`,
+  the `model` chosen in Settings, `weight` = the strength,
+  `resize_mode: "Just Resize"`, `guidance_start: 0`, `guidance_end: 1`,
+  `control_mode: "Balanced"`, `hr_option: "Both"` and
+  `save_detected_map: false`. The pictures are read from
+  `info.index_of_first_image`, `n_iter` of them, so a grid before them or
+  a detected map after them is never taken for one.
+- **No reference picture.** IP-Adapter is not driven; a run with one is
+  refused.
 - **Hires fix is the web UI's own.** `hr_*` become `enable_hr`, `hr_scale`,
   `hr_upscaler`, `hr_second_pass_steps` and `denoising_strength` on
   `txt2img`. For Forge and its forks Latentry also sends
