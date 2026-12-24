@@ -15,7 +15,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: pages
+  # One deploy at a time. A pull request's build has a group of its own:
+  # in the shared one, a build waiting behind another was cancelled when a
+  # third queued, and the pull request was left with a cancelled check.
+  group: pages-${{ github.event.pull_request.number || 'main' }}
   cancel-in-progress: false
 
 jobs:
