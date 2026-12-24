@@ -1,0 +1,54 @@
+# Merges Dependabot's pull requests by themselves once they are safe to merge,
+# and labels the ones that need a person "dependabot: needs attention", with
+# a comment saying why: a major update, a check that did not pass, a conflict
+# with main, or files main has changed since. What counts as safe is in
+# scripts/dependabot-merge.mjs.
+#
+# On each Dependabot pull request, when it opens or Dependabot updates it,
+# the job waits for its other checks and then decides. Every six hours, and
+# by hand, it goes over every open one again (main may have moved on).
+name: Dependabot merge
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "A pull request number (empty: every open Dependabot pull request)"
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  # A newer push to the same pull request replaces the run still waiting.
+  group: dependabot-merge-${{ github.event.pull_request.number || inputs.pr || 'all' }}
+  cancel-in-progress: true
+
+jobs:
+  dependabot-merge:
+    if: github.event_name != 'pull_request' || github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write # merge
+      pull-requests: write # label and comment
+      issues: write # create the label
+      actions: write # start the checks that run only on main, after a merge
+      checks: read
+    steps:
+      # The script as it is on main, never as a pull request has changed it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - run: node scripts/dependabot-merge.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number || inputs.pr }}
+          WAIT: ${{ github.event_name == 'pull_request' }}
+          # Major updates are left to a person; "true" merges them too.
+          AUTO_MERGE_MAJOR: "false"
