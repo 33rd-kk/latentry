@@ -51,7 +51,25 @@ jobs:
       # Setup says so there and asks for a driver update (580+), which gets
       # the current CUDA 13.0 build. Their torch is listed, not failed on;
       # every other package on them still fails the job.
+      #
+      # Also known and accepted, on every lock, each until the condition named
+      # with it holds (then delete its line): advisories that no lock can fix
+      # yet and that the engine never reaches.
+      #
+      # - GHSA-rr9w-vmjp-9cg9, pillow 13.0.0: ImageMath's integer divide and
+      #   modulo crash on INT32_MIN / -1. No pillow release fixes it yet, and
+      #   neither the engine nor diffusers, transformers, accelerate, peft,
+      #   poseorbit or rtmlib uses ImageMath. Until: a fixed pillow is out
+      #   (the next Engine lock refresh pins it).
+      # - GHSA-p9cj-vqc4-6qf6, transformers 5.24.1: the `transformers serve`
+      #   command lets any client load another model. The engine is its own
+      #   FastAPI server and never runs `transformers serve`. The fix, 5.25.0,
+      #   needs huggingface-hub 2.4 or later, which diffusers 0.41 (the
+      #   newest that engine/pyproject.toml allows) does not accept. Until:
+      #   the engine moves to diffusers 0.42 or later and its locks take
+      #   transformers 5.25.0 or later.
       - run: |
+          ignore="--ignore-vuln GHSA-rr9w-vmjp-9cg9 --ignore-vuln GHSA-p9cj-vqc4-6qf6"
           status=0
           for lock in engine/locks/*.txt; do
             echo "::group::$lock"
@@ -69,7 +87,7 @@ jobs:
                 mv /tmp/rest.txt /tmp/pins.txt
                 ;;
             esac
-            pip-audit -r /tmp/pins.txt --no-deps --disable-pip --desc on || { status=1; echo "::error::$lock: run the Engine lock refresh workflow by hand to pin fixed releases"; }
+            pip-audit -r /tmp/pins.txt --no-deps --disable-pip --desc on $ignore || { status=1; echo "::error::$lock: run the Engine lock refresh workflow by hand to pin fixed releases"; }
             echo "::endgroup::"
           done
           exit $status
