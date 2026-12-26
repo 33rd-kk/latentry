@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+**Dependencies**
+
+- **Next.js 16.5.3** instead of 16.5.1. 16.5.2 fixes eight published
+  Next.js advisories, five of them high: among them a credential leak
+  through Server Action redirects, denial of service in streaming Route
+  Handlers and in image optimization, and a middleware (proxy)
+  authorization bypass through duplicate query parameters. 16.5.3 is the
+  newest patch.
+
 ## 0.19.0 (2026-12-10)
 
 **Upgrading from 0.18.x**: after updating, open **Setup** and press
