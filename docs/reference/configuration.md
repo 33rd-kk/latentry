@@ -8,7 +8,7 @@ falls back to `.env.local`. Restart Latentry after editing `.env.local`.
 
 | Variable | Default | What it does |
 |---|---|---|
-| `GEN_BACKENDS` | — | Backends: `id\|kind\|url\|profile`, separated by `;` |
+| `GEN_BACKENDS` | — | Backends: <code>id&#124;kind&#124;url&#124;profile</code>, separated by `;` |
 | `GEN_TOKEN_<ID>` | — | A backend's token, by its id in upper case |
 | `GEN_MODEL_<ID>` | first listed | A `comfyui` backend's checkpoint, as ComfyUI lists it |
 | `GEN_CONTROLNET_<ID>` | — | A `comfyui` or `a1111` backend's Pose ControlNet, as ComfyUI or the web UI's ControlNet extension lists it; unset: no pose |
