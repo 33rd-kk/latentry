@@ -2,6 +2,42 @@
 
 ## Unreleased
 
+## 0.19.1 (2026-12-31)
+
+**Upgrading from 0.19.0**: recommended for everyone; the engine is
+unchanged, so neither a restart of it nor **Repair / update** is needed.
+With Docker, `git pull` then `docker compose up -d` (with `-f compose.yaml
+-f compose.gpu.yaml` for a GPU) downloads this release's image. Without
+Docker, Latentry runs on the Node.js you installed: update it to 22.24.0,
+24.24.0, 26.15.1 or newer for the same fixes.
+
+**Security**
+
+- **Next.js 16.5.3**, from 16.5.1. 16.5.2 is a security release of the
+  framework Latentry is built on, with fixes for eight advisories (five
+  rated High) in the App Router, in the proxy (middleware) where Latentry
+  checks every request, and in streaming route handlers. Two of them are
+  about image optimization, which Latentry turns off.
+- **The Docker image runs on Node.js 22.24.0**, a security release of
+  Node.js with fixes in its HTTP/2, TLS and crypto code (four of them rated
+  High). The 0.19.0 image had 22.23.5.
+- **semver 7.8.6** instead of 7.8.5 in the packages that onnxruntime-node
+  brings, fixing a slow-matching (ReDoS) advisory.
+- **Two advisories against the engine's Python packages do not reach
+  Latentry**: one in pillow's ImageMath, which the engine and its packages
+  never use (pillow has no fixed release yet), and one in `transformers
+  serve`, which the engine never runs (its fix needs a newer diffusers).
+
+**Maintenance**
+
+- radix-ui 1.9.1, lucide-react 1.96.0, three 0.188.0 and tw-animate-css
+  1.5.0. For development and the documentation site, Playwright 1.66.1,
+  ESLint 10.17.0, postcss-selector-parser 7.2.1, ruff 0.17.8, CodeQL action
+  4.39.7, mkdocs-material 9.8.3 and pymdown-extensions 14.0.1.
+- The `GEN_BACKENDS` format on the
+  [Configuration](https://33rd-kk.github.io/latentry/reference/configuration/)
+  page is shown without stray backslashes.
+
 ## 0.19.0 (2026-12-10)
 
 **Upgrading from 0.18.x**: after updating, open **Setup** and press
